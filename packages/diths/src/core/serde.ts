@@ -724,8 +724,8 @@ function unsignedDe(name: string, max: bigint): De<number> {
 export const deU8: De<number> = unsignedDe("u8", 255n);
 export const deU32: De<number> = unsignedDe("u32", 0xffffffffn);
 /** u64: a number up to 2^53, a bigint above (SplitMix64 and toJson take both). */
-export const deU64: De<number> = numberDe("u64", (n) => {
-  if (n.kind === "u64") return n.value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n.value) : (n.value as unknown as number);
+export const deU64: De<number | bigint> = numberDe("u64", (n) => {
+  if (n.kind === "u64") return n.value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n.value) : n.value;
   if (n.kind === "i64") throw invalidValue({ kind: "signed", value: n.value }, "u64");
   throw invalidType({ kind: "float", value: n.value }, "u64");
 });

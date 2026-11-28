@@ -29,7 +29,7 @@ export function paletteBytes(palette: Palette): Uint8Array {
 }
 
 /** The u64 recipe seed as [high, low] u32 halves. */
-export function seedHalves(seed: number): [number, number] {
+export function seedHalves(seed: number | bigint): [number, number] {
   const s = BigInt.asUintN(64, BigInt(seed));
   return [Number(s >> 32n), Number(s & 0xffffffffn)];
 }
