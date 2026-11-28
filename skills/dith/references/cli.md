@@ -31,11 +31,10 @@ curl -fsSL https://cdn.diths.design/install.sh | bash
 dith update --check --json     # only report whether a newer release exists
 dith update                    # install latest; --version v0.2.0 to pin, --force to reinstall, --no-skills to skip skills
 
-# From source (any platform with Rust)
-cargo install --git https://github.com/lassejlv/diths
-
-# Inside the dith source checkout
-cargo run --release -- --help
+# From source (needs Bun; the compiled binary needs a Bun canary)
+git clone https://github.com/lassejlv/diths && cd diths && bun install
+bun apps/cli/src/main.ts --help          # run from source
+cd apps/cli && bun scripts/build.ts      # dist/dith, a single-file executable
 ```
 
 `install.sh` options:

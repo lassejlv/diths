@@ -1,5 +1,5 @@
 /**
- * Port of crates/dith-core/src/generate.rs: the procedural source patterns "dith generate" dithers.
+ * Port of dith-core v0.8.1 src/generate.rs: the procedural source patterns "dith generate" dithers.
  * Every f32 operation is one f32() in Rust's order and every transcendental goes through detmath,
  * so each pattern has Rust's exact pixels. Terms Rust recomputes per pixel from x alone or y alone
  * are computed once per column or row (the same f32 expression, so the same bits), and patterns

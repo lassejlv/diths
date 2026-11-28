@@ -1,5 +1,5 @@
 /**
- * Port of crates/dith-core/src/color.rs: sRGB <-> linear light, Oklab, hex parsing. Every f32
+ * Port of dith-core v0.8.1 src/color.rs: sRGB <-> linear light, Oklab, hex parsing. Every f32
  * operation is rounded with `f32()` in Rust's order, and the transcendental parts go through
  * detmath, so results have Rust's exact bits.
  */

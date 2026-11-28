@@ -1,6 +1,6 @@
 # `dith`
 
-An agent-friendly Rust CLI toolkit for crafting beautiful dithers, halftones, Risograph prints, retro pixel art, procedural dither graphics, looping animations, vector SVGs, and labeled comparison sheets.
+An agent-friendly CLI toolkit for crafting beautiful dithers, halftones, Risograph prints, retro pixel art, procedural dither graphics, looping animations, vector SVGs, and labeled comparison sheets.
 
 [![Watch the dith intro (55 s)](assets/intro-poster.jpg)](https://api.capy.ai/pr-assets/v_du0_ues8xfb4Lifuj-HtnI_pSsbZZuOiid8moJSMreY.mp4)
 
@@ -35,12 +35,10 @@ curl -fsSL https://cdn.diths.design/install.sh | bash
 # Update to the latest release anytime
 dith update
 
-# Or install from source
-cargo install --git https://github.com/lassejlv/diths
-
-# Local dev build
-mbx build --release
-mbx run -- --help
+# Or build from source (needs Bun; the compiled binary needs a Bun canary)
+git clone https://github.com/lassejlv/diths && cd diths && bun install
+bun apps/cli/src/main.ts --help          # run from source
+cd apps/cli && bun scripts/build.ts      # dist/dith, a single-file executable
 ```
 
 An agent skill for using `dith` lives in [`skills/dith/SKILL.md`](skills/dith/SKILL.md).
@@ -102,15 +100,26 @@ dith animate rings -o rings-sheet.png --anim-format spritesheet --sheet-cols 6 -
 dith batch assets/*.png --out-dir ./dithered --preset brand-hero --json
 ```
 
-## JavaScript workspace
+## Repository layout
 
-The `diths` npm package (`packages/diths`) and a preset playground (`apps/playground`) form one bun workspace run with [Vite+](https://viteplus.dev):
+dith is written in TypeScript and has no native code or WebAssembly. One bun workspace, run with [Vite+](https://viteplus.dev), holds everything:
+
+| Path | What it is |
+| --- | --- |
+| `packages/diths` | The pure-TypeScript engine and the `diths` npm package, built with tsdown. `packages/diths/oracle` is the frozen output of dith v0.8.1 that its parity tests check against. |
+| `apps/cli` | The `dith` command, compiled to single-file binaries with Bun. |
+| `apps/playground` | A preset playground in the browser. |
+| `skills/dith` | The agent skill that `install.sh` copies into detected agents. |
+| `examples` | Worked examples such as [examples/cat-icon](examples/cat-icon/). |
+| `scripts/bench` | The benchmark matrix and corpus tools. |
 
 ```bash
 bun install          # at the repository root
 bun run playground   # vp dev for apps/playground; build packages/diths first (see its README)
 bun run check        # vp check: lint the workspace
 ```
+
+See [packages/diths/README.md](packages/diths/README.md) for the library's tests and [apps/cli/README.md](apps/cli/README.md) for the CLI's.
 
 ## License
 

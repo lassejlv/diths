@@ -1,7 +1,7 @@
 /**
  * GIF LZW, both directions.
  *
- * `lzwCompress` is dith's own encoder (crates/dith-core/src/gif_lzw.rs), byte for byte: it keeps a
+ * `lzwCompress` is dith's own encoder (dith-core v0.8.1 src/gif_lzw.rs), byte for byte: it keeps a
  * full code table (a deferred clear) while that still beats starting over, and where a pixel may
  * be stored either as its color or as the transparent index it picks whichever continues the
  * longer table match.

@@ -1,5 +1,5 @@
 /**
- * Port of crates/dith-core/src/resample.rs and of image 0.25's `imageops::resize`, which it
+ * Port of dith-core v0.8.1 src/resample.rs and of image 0.25's `imageops::resize`, which it
  * mirrors: a vertical pass into `f32` column sums, then a horizontal pass, with image's window
  * bounds, normalized weights and order of every `f32` addition. Lanczos3 takes its sine from
  * detmath (dith's own `resize_lanczos3`); Triangle and Nearest are image's filters exactly.

@@ -81,7 +81,7 @@ detect_target() {
           ;;
         *)
           echo "error: macOS prebuilt binaries only support Apple Silicon (arm64); detected '$arch'." >&2
-          echo "hint: build from source with: cargo install --git https://github.com/${REPO}" >&2
+          echo "hint: build from source with Bun: see https://github.com/${REPO}#install--update" >&2
           exit 1
           ;;
       esac
@@ -98,14 +98,14 @@ detect_target() {
           ;;
         *)
           echo "error: Linux prebuilt binaries only support x86_64 and aarch64; detected '$arch'." >&2
-          echo "hint: build from source with: cargo install --git https://github.com/${REPO}" >&2
+          echo "hint: build from source with Bun: see https://github.com/${REPO}#install--update" >&2
           exit 1
           ;;
       esac
       ;;
     *)
       echo "error: unsupported platform '${os} ${arch}' (prebuilt binaries support macOS ARM, Linux x86_64, and Linux aarch64)." >&2
-      echo "hint: build from source with: cargo install --git https://github.com/${REPO}" >&2
+      echo "hint: build from source with Bun: see https://github.com/${REPO}#install--update" >&2
       exit 1
       ;;
   esac

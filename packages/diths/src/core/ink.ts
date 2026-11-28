@@ -1,5 +1,5 @@
 /**
- * Port of crates/dith-core/src/ink.rs: solid ink and clean paper. The darkest tones and the
+ * Port of dith-core v0.8.1 src/ink.rs: solid ink and clean paper. The darkest tones and the
  * source's outlines become the darkest palette colour, the lightest tones the lightest, on top of
  * any dither algorithm. The masks come from the prepared (pre-dither) image in integer fixed point,
  * so they depend only on the source pixels and the settings.

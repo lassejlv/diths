@@ -1,5 +1,5 @@
 /**
- * Nearest-palette-colour lookups (crates/dith-core/src/nearest.rs). The reference scans live on
+ * Nearest-palette-colour lookups (dith-core v0.8.1 src/nearest.rs). The reference scans live on
  * Palette; a Matcher returns exactly the index they return, but first looks the sample up in a
  * coarse 32x32x32 grid over the working space. Each cell lists the palette entries that can win
  * somewhere inside it: one entry answers without colour maths, a short list is scanned alone, and

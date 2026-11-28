@@ -3,7 +3,7 @@
  * with the SHA-256 of the file v0.8.1's Rust writes for each: image's `GifEncoder` for stills, and
  * animate.rs `encode_gif` with --per-frame-palette for animations. Every frame has at most 256
  * colors, so the exact-palette path runs and no quantizer is needed; NeuQuant frames are thread
- * (c)'s to check once NeuQuant is ported. Hashes recorded from a build of crates/dith-core v0.8.1
+ * (c)'s to check once NeuQuant is ported. Hashes recorded from a build of dith-core v0.8.1
  * (image 0.25.10, gif 0.14.2, weezl 0.1.12).
  */
 

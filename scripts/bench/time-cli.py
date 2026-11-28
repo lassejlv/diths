@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Time the dith CLI over the benchmark corpus and matrix.
 
-    scripts/bench/time-cli.py run --bin target/release/dith --corpus bench-corpus --json after.json
+    scripts/bench/time-cli.py run --bin apps/cli/dist/dith --corpus bench-corpus --json after.json
     scripts/bench/time-cli.py diff before.json after.json
 
 `run` executes every case RUNS times (default 5) and records the median wall clock and the peak
@@ -23,7 +23,7 @@ import tempfile
 import time
 
 # name -> argv ({C} = corpus dir, {O} = scratch output dir). Shared with packages/diths/bench/run.ts,
-# which times the same matrix on diths@0.8.1 (WebAssembly) and the pure-TypeScript core.
+# which times the same matrix on the pure-TypeScript core.
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases.json"), encoding="utf-8") as _cases:
     CASES = json.load(_cases)
 

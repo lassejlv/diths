@@ -1,5 +1,5 @@
 /**
- * Test-only mirror of crates/dith-core/src/animate.rs `encode_gif` (the exact-palette path, about
+ * Test-only mirror of dith-core v0.8.1 src/animate.rs `encode_gif` (the exact-palette path, about
  * lines 981-1215: index frames, the delta canvas plan, unchanged-pixel fills and their probes), so the
  * oracle's animated GIFs can check `lzwCompress` and `writeGif` byte for byte. The real animation
  * port is thread (c)'s; frames over 255/256 colors (`encode_quantized_gif`) are not mirrored.

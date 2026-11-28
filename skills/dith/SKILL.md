@@ -17,7 +17,7 @@ description: >-
 ## Setup
 
 1. Check for the binary with `dith --version`.
-   - Inside the dith source checkout without a global install, run it via `cargo run --release -- <args>` (or `mbx run -- <args>` when `mbx` is available).
+   - Inside the dith source checkout without a global install, run it from source with `bun apps/cli/src/main.ts <args>` after `bun install`, or build the single-file binary with `bun scripts/build.ts` in `apps/cli`.
    - If dith is missing, tell the user and offer an install command from [references/cli.md](references/cli.md#install-update-or-run-from-source). Wait for their approval before installing anything.
 2. Do not rely on memorized catalogs when the exact set matters. Ask the binary:
    - `dith list presets|algorithms|palettes|generators|formats --json`, filterable with `--tag <substr>` or `--category <name>`

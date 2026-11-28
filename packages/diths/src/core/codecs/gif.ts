@@ -1,7 +1,7 @@
 /**
  * GIF, as dith v0.8.1 writes and reads it.
  *
- * Writing is dith's own container and LZW encoder (crates/dith-core/src/gif_lzw.rs): `encodeGifStill`
+ * Writing is dith's own container and LZW encoder (dith-core v0.8.1 src/gif_lzw.rs): `encodeGifStill`
  * for stills and `lzwCompress` + `writeGif` for the frames animate.rs assembles. Reading follows the
  * two ways dith decodes GIF input: `decodeGif` is `image::load_from_memory` (the first frame, image
  * 0.25.10's GifDecoder over gif 0.14.2) and `decodeGifFrames` is that decoder's `into_frames`

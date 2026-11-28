@@ -1,6 +1,6 @@
 /**
  * The oracle's dith CLI argv as the core's camelCase options, until apps/cli parses them itself.
- * Mirrors oracle/generate.mjs: `--flag value`, `--flag=value`, the short aliases, booleans and the
+ * Mirrors the argument parser that generated the oracle (see oracle/README.md): `--flag value`, `--flag=value`, the short aliases, booleans and the
  * repeatable flags; numbers become numbers and `--no-*` switches become `false`.
  */
 

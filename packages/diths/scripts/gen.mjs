@@ -1,32 +1,23 @@
 #!/usr/bin/env node
-// Generate src/generated.ts from `dith capabilities`: the preset, palette, algorithm and generator
-// unions, every option with its CLI flag, recipe field, range and default, and the runtime table
+// Generate src/generated.ts from the frozen `dith capabilities` output of v0.8.1 (the oracle's
+// cli/capabilities case): the preset, palette, algorithm and generator unions, every option with its CLI flag, recipe field, range and default, and the runtime table
 // that maps options onto a recipe. Run it after changing dith's catalogs or flags.
 //
 //   node scripts/gen.mjs            write src/generated.ts
 //   node scripts/gen.mjs --check    exit 1 when src/generated.ts is stale (CI)
 //
-// The dith binary is $DITH, else target/release/dith in the repository, else `cargo run`.
 
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const here = resolve(import.meta.dirname, "..");
-const root = resolve(here, "../..");
 const out = resolve(here, "src/generated.ts");
 
-function capabilities() {
-  const local = resolve(root, "target/release/dith");
-  const [cmd, args] = process.env.DITH
-    ? [process.env.DITH, ["capabilities"]]
-    : existsSync(local)
-      ? [local, ["capabilities"]]
-      : ["cargo", ["run", "--quiet", "--release", "--locked", "-p", "dith-cli", "--", "capabilities"]];
-  return JSON.parse(execFileSync(cmd, args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 }));
-}
-
-const caps = capabilities();
+const manifest = readFileSync(resolve(here, "oracle/manifest.json"), "utf8");
+const capabilitiesCase = manifest.split("\n").find((line) => line.startsWith('{"id":"cli/capabilities",'));
+if (!capabilitiesCase) throw new Error("oracle/manifest.json has no cli/capabilities case");
+// The oracle normalizes human timings to <ms>ms; this is the one place capabilities spells a real one.
+const caps = JSON.parse(JSON.parse(capabilitiesCase.replace(/,$/, "")).stdout.replaceAll("FRAME:<ms>ms", "FRAME:4200ms"));
 
 // Every option: [name, CLI flag, recipe path, TypeScript type, description when capabilities has
 // none]. Names are the flags in camelCase. Recipe paths are where the option lands in the recipe.

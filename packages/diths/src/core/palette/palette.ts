@@ -1,5 +1,5 @@
 /**
- * Port of the Palette half of crates/dith-core/src/palette.rs: resolving built-in, computed and
+ * Port of the Palette half of dith-core v0.8.1 src/palette.rs: resolving built-in, computed and
  * custom palettes, their per-space colour tables, the ordered-dither spread estimate and the
  * reference nearest-colour scans. Adaptive (k-means) palettes are palette/adaptive.ts.
  */

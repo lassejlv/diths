@@ -1,5 +1,5 @@
 /**
- * Bit-exact port of crates/dith-core/src/detmath.rs: deterministic powf, exp, sin, cos, powi, hypot
+ * Bit-exact port of dith-core v0.8.1 src/detmath.rs: deterministic powf, exp, sin, cos, powi, hypot
  * and cbrt. Rust evaluates these in f64 with only + - * / and sqrt (no FMA), and so does this file,
  * in the same order, so every result has the same bits as v0.8.1 native and wasm. Tables are built
  * at load with the same f64 operations as Rust's const fns.

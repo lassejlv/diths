@@ -1,5 +1,5 @@
 /**
- * Port of crates/dith-core/src/preprocess.rs: size planning, resize (contain, cover, stretch),
+ * Port of dith-core v0.8.1 src/preprocess.rs: size planning, resize (contain, cover, stretch),
  * the pixel-size downscale and upscale, alpha flattening, blur, sharpen, auto-levels, the tonal
  * adjustments and the post-dither alpha modes.
  */

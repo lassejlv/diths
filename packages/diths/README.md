@@ -178,17 +178,16 @@ That is everything a runtime downloads: there is no .wasm. `bun run size` prints
 ```bash
 cd packages/diths
 bun install
-bun run gen        # regenerate src/generated.ts and the options tables from `dith capabilities`
+bun run gen        # regenerate src/generated.ts and the options tables from the oracle's capabilities
 bun run build      # tsdown: dist/ (ESM and .d.ts)
-bun run fixtures   # CLI reference outputs for the tests (needs target/release/dith)
 bun run test && bun run test:bun && bun run test:browser && bun run test:deno && bun run test:workers && bun run test:cdn && bun run test:vite
 ```
 
-The tests compare every runtime's output with SHA-256 hashes of what the native CLI writes for the same cases, so a pass means byte-identical output across runtimes and with the CLI. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which dith-core computes with its own deterministic `dith_core::detmath` and the TypeScript core ports bit for bit.
+The tests compare every runtime's output with SHA-256 hashes (`test/fixtures/fixtures.json`, frozen) of what the v0.8.1 Rust CLI wrote for the same cases, so a pass means byte-identical output across runtimes and with that CLI. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which dith v0.8.1 computed with its own deterministic `detmath` and the TypeScript core ports bit for bit.
 
 ## Publish
 
-Publishing is the `npm` workflow ([.github/workflows/npm.yml](../../.github/workflows/npm.yml)). It runs when a GitHub release is published, or by hand with a tag (Actions → npm → Run workflow). It checks out the tag, fails unless the tag, `package.json` and the Rust workspace version in `Cargo.toml` agree (`bun run check:version` checks the last two locally), builds `dist/`, runs every test above and then runs `npm publish --provenance --access public`. A version already on npm is skipped without failing, so re-running a release is safe. `prepublishOnly` rebuilds `dist/` on every publish, so a stale build cannot ship, and `publishConfig.provenance` asks for a provenance attestation, which only a CI provider such as GitHub Actions can produce.
+Publishing is the `npm` workflow ([.github/workflows/npm.yml](../../.github/workflows/npm.yml)). It runs when a GitHub release is published, or by hand with a tag (Actions → npm → Run workflow). It checks out the tag, fails unless the tag, `package.json` and `src/version.ts` agree (`bun run check:version` checks the last two locally), builds `dist/`, runs every test above and then runs `npm publish --provenance --access public`. A version already on npm is skipped without failing, so re-running a release is safe. `prepublishOnly` rebuilds `dist/` on every publish, so a stale build cannot ship, and `publishConfig.provenance` asks for a provenance attestation, which only a CI provider such as GitHub Actions can produce.
 
 The workflow authenticates in one of two ways, and tries the first before the second:
 

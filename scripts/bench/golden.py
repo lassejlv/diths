@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Golden byte comparison for the dith CLI.
 
-    scripts/bench/golden.py render --bin target/release/dith --corpus bench-corpus --out /tmp/golden-new
+    scripts/bench/golden.py render --bin apps/cli/dist/dith --corpus bench-corpus --out /tmp/golden-new
     scripts/bench/golden.py render --bin /path/to/dith-main   --corpus bench-corpus --out /tmp/golden-main
     scripts/bench/golden.py diff /tmp/golden-main /tmp/golden-new
 
 `render` runs every built-in preset into every output format, the algorithm x palette x color
 space matrix, the preprocess and dither flags, the generators, animations, batch and compare, and
 writes `manifest.json` mapping every output file to its SHA-256. `diff` exits non-zero when two
-manifests differ in any byte. Run `render` under RAYON_NUM_THREADS=1 and under the default thread
-count; all four manifests must be identical.
+manifests differ in any byte. Two `render` runs of the same dith must give identical manifests, and so
+must two builds of dith that are meant to match.
 """
 
 import argparse

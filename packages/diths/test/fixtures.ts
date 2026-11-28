@@ -1,4 +1,4 @@
-// Shared by every runtime's tests: the fixtures scripts/fixtures.mjs wrote from the native CLI.
+// Shared by every runtime's tests: the frozen fixtures.json: input images and the SHA-256 of what the v0.8.1 Rust CLI wrote for each case.
 import fixtures from "./fixtures/fixtures.json" with { type: "json" };
 
 export interface Case {

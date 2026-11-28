@@ -1,12 +1,11 @@
 # Cat icon, made with dith alone
 
 A 512×512 cat-head icon and its blink, built from hand-written SVGs and dith commands only: no
-image editor, no script, no image generator. `build.sh` holds the exact commands, and the test
-`crates/dith-cli/tests/cat_icon.rs` runs it on every CI build.
+image editor, no script, no image generator. `build.sh` holds the exact commands.
 
 ```sh
-sh build.sh                                # needs dith on PATH; writes ./out
-DITH=../../target/release/dith sh build.sh # or point at a local build
+sh build.sh                                    # needs dith on PATH; writes ./out
+DITH=../../apps/cli/dist/dith sh build.sh      # or point at a local build
 ```
 
 ## The files
