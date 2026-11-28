@@ -16,6 +16,8 @@ export { Palette } from "./palette/palette.ts";
 export { colorHistogram, resolvePalette, runPipeline, validateRecipe, type PipelineAssets, type PipelineOutput } from "./pipeline.ts";
 export { finalizeImage, planDimensions, prepare } from "./preprocess/index.ts";
 export { applyOverlayOptions, hexPalette, parseHexList, resolveRecipeOptions, type RecipeOptions, type ResolveOptions } from "./flags.ts";
+export { generatePattern, PATTERNS, type GenerateOptions, type Pattern } from "./generate/index.ts";
+export { inflateParams, renderGenerate, resolveGenerate, type GenerateCommandOptions } from "./generate/command.ts";
 export { displayF32, displayF64, f32ToJsonNumber, jsonF32, jsonF64 } from "./math/f32.ts";
 export { builtinPreset, listPresets, normalizePresetSlug, parseSavedPreset, presetIds, presetRecipe, presetSummaryRecord, presetToJson, resolvePreset, savedPresetFile, type PresetFile, type PresetSource, type PresetSummary, type SavedPreset } from "./preset.ts";
 export { cloneRecipe, OVERLAY_OFF, overlayIsOff, parseRecipeJson, RECIPE_FLOATS, recipeFromValue, recipeRecord, recipeToJson, recipeToPlain, resolveRecipe, stripPhotoPrep } from "./recipe.ts";
