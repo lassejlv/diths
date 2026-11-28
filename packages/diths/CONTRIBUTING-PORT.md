@@ -83,6 +83,8 @@ dith uses rayon, but never in a way that changes output: per-pixel and per-row w
 
 The single-threaded path is the reference; the parity harness must pass with and without workers, and the result must never depend on whether `SharedArrayBuffer` is available.
 
+`parallel/` implements this for the row-independent dithers (ordered screens, blue noise, ign, random, threshold): `runPipelineParallel(src, recipe, pool)` returns exactly `runPipeline`'s output, splitting the dither into bands of `pool.bandRows` rows (`ditherBand` seeds and screens from the whole-image row) while error diffusion, ostromoukhov and riemersma stay in the calling thread. The core never creates threads: the host builds a `WorkerPool` from workers it spawns, each running `serve()` (`parallel/web.ts` for Web Workers in browsers, Deno and Bun; `test/parity/worker.ts` shows the `node:worker_threads` version). Bands are copied and transferred, never shared. `node test/parity/run.ts --workers 3` runs every case through a pool with 7-row bands and no size threshold, so band seams are exercised on the small fixtures; CI runs it on Node.
+
 ## The oracle
 
 `oracle/` holds v0.8.1 frozen: `manifest.json` (every case's argv, tags, resolved recipe as a delta from `default_recipe`, the CLI's JSON report, and per output file its size, SHA-256 and decoded-RGBA SHA-256), `inputs/` (the fixtures) and `refs/` (decoded reference pixels as PNG, content-addressed, so failures can be located). See `oracle/README.md`. `oracle/generate.mjs` rebuilds it from the Rust CLI while Rust exists; afterwards nothing regenerates it.

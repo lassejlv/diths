@@ -5,7 +5,7 @@
  * when a port makes a command runnable: everything not covered throws notPorted.
  */
 
-import { ALGORITHMS, DEFAULT_RECIPE, DithError, GENERATORS, listPresets, NOT_PORTED, notPorted, OUTPUT_FORMATS, Palette, PALETTE_CATALOG, PARAMETER_RANGES, planDimensions, presetSummaryRecord, RECIPE_FLOATS, recipeToJson, resolvePalette, renderGenerate, resolveGenerate, resolveRecipe, resolveRecipeOptions, runPipeline, toJson, type GenerateCommandOptions, type Image, type PipelineAssets, type PipelineOutput, type RecipeOptions, type ResolvedRecipe } from "../../src/core/index.ts";
+import { ALGORITHMS, DEFAULT_RECIPE, DithError, GENERATORS, listPresets, NOT_PORTED, notPorted, OUTPUT_FORMATS, Palette, PALETTE_CATALOG, PARAMETER_RANGES, planDimensions, presetSummaryRecord, RECIPE_FLOATS, recipeToJson, resolvePalette, renderGenerate, resolveGenerate, resolveRecipe, resolveRecipeOptions, runPipeline, runPipelineParallel, toJson, type GenerateCommandOptions, type Image, type PipelineAssets, type PipelineOutput, type RecipeOptions, type ResolvedRecipe, type WorkerPool } from "../../src/core/index.ts";
 import { encodeApng } from "../../src/core/codecs/apng.ts";
 import { decodeGifFrames } from "../../src/core/codecs/gif.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
@@ -17,6 +17,13 @@ import { inspectImage } from "../../src/core/inspect.ts";
 import { parseArgv, type ParsedArgv } from "./argv.ts";
 import { runAnimate } from "./run-animate.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
+
+let workers: WorkerPool | undefined;
+
+/** Run pipelines with row-parallel stages on `pool` (run.ts --workers); the output must not change. */
+export function useWorkers(pool: WorkerPool | undefined): void {
+  workers = pool;
+}
 
 /** A parity failure: the harness reports its message without a stack. */
 export class Mismatch extends Error {}
@@ -258,7 +265,7 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
     const assets = await recipeAssets(source, recipe);
     const src = await decodeInput(source, inPath(positionals[0]));
     if (options.dryRun) return checkDryRun(c, recipe, assets, src.width, src.height, result);
-    await checkRender(source, c, recipe, runPipeline(src, recipe, assets), result);
+    await checkRender(source, c, recipe, workers ? await runPipelineParallel(src, recipe, workers, assets) : runPipeline(src, recipe, assets), result);
   };
   return c.exit !== 0 ? expectError(c, run, result) : run();
 }

@@ -10,7 +10,9 @@ import { displayF32, f32 } from "./math/f32.ts";
 import { extractAdaptivePalette } from "./palette/adaptive.ts";
 import { Palette } from "./palette/palette.ts";
 import { applyOverlays } from "./overlay.ts";
-import { finalizeImage, prepare } from "./preprocess/index.ts";
+import { ditherImageParallel } from "./parallel/index.ts";
+import type { WorkerPool } from "./parallel/pool.ts";
+import { finalizeImage, prepare, type PreparedImage } from "./preprocess/index.ts";
 import type { ColorUsage, Image, ResolvedRecipe } from "./types.ts";
 
 export interface PipelineOutput {
@@ -79,10 +81,25 @@ export function resolvePalette(recipe: ResolvedRecipe, img?: Image, assets?: Pip
 
 /** recipe.rs run_pipeline. `assets` carries the files the recipe names (a palette file's text). */
 export function runPipeline(src: Image, recipe: ResolvedRecipe, assets?: PipelineAssets): PipelineOutput {
+  const { prepared, palette } = startPipeline(src, recipe, assets);
+  return endPipeline(src, recipe, prepared, palette, ditherImage(prepared.working, palette, recipe.dither), assets);
+}
+
+/** runPipeline with row-independent dithers split across `pool`'s workers (see parallel/index.ts); the same output. */
+export async function runPipelineParallel(src: Image, recipe: ResolvedRecipe, pool: WorkerPool | undefined, assets?: PipelineAssets): Promise<PipelineOutput> {
+  const { prepared, palette } = startPipeline(src, recipe, assets);
+  return endPipeline(src, recipe, prepared, palette, await ditherImageParallel(prepared.working, palette, recipe.dither, pool), assets);
+}
+
+/** The pipeline up to the dither: validate, prepare, palette. */
+function startPipeline(src: Image, recipe: ResolvedRecipe, assets: PipelineAssets | undefined): { prepared: PreparedImage; palette: Palette } {
   validateRecipe(recipe);
   const prepared = prepare(src, recipe.preprocess);
-  const palette = resolvePalette(recipe, prepared.working, assets);
-  const dithered = ditherImage(prepared.working, palette, recipe.dither);
+  return { prepared, palette: resolvePalette(recipe, prepared.working, assets) };
+}
+
+/** The pipeline after the dither: finalize, overlays, histogram. */
+function endPipeline(src: Image, recipe: ResolvedRecipe, prepared: PreparedImage, palette: Palette, dithered: Image, assets: PipelineAssets | undefined): PipelineOutput {
   const image = finalizeImage(dithered, prepared, recipe.preprocess);
   if (recipe.overlay) applyOverlays(image, recipe.overlay, assets?.overlays ?? [], palette, recipe.preprocess.pixel_size);
   return {
