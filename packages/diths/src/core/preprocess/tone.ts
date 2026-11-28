@@ -6,7 +6,7 @@
 
 import { floatToU8, linearToSrgbF32, linearToSrgbU8, SRGB_TO_LINEAR, srgbF32ToLinear } from "../color.ts";
 import { powf } from "../math/detmath.ts";
-import { clamp, f32, f32Bits, f32FromBits, round } from "../math/f32.ts";
+import { clamp, f32, f32Bits, f32FromBits, round, roundNonNegative } from "../math/f32.ts";
 import type { Image, Rgb } from "../types.ts";
 import type { PreprocessOptions } from "./index.ts";
 
@@ -60,15 +60,25 @@ export function flattenAlpha(img: Image, bg: Rgb): void {
 /** preprocess.rs apply_auto_levels, in place: stretch the 1st..99th luma percentiles to the full range. */
 export function applyAutoLevels(img: Image): void {
   const hist = new Uint32Array(256);
-  const px = img.data;
+  addLevelsHistogram(img.data, hist);
+  const levels = levelsTable(hist);
+  if (levels) applyChannelTable(img, levels);
+}
+
+/** Add the luma counts of the RGBA pixels `px` that auto-levels measures (alpha 16 and up) to `hist`. */
+export function addLevelsHistogram(px: Uint8Array, hist: Uint32Array): void {
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] < 16) continue;
-    const luma = Math.round(f32(f32(LUMA_R[px[i]] + LUMA_G[px[i + 1]]) + LUMA_B[px[i + 2]]));
+    const luma = roundNonNegative(f32(f32(LUMA_R[px[i]] + LUMA_G[px[i + 1]]) + LUMA_B[px[i + 2]]));
     hist[luma > 255 ? 255 : luma]++;
   }
+}
+
+/** The auto-levels table for a whole image's luma histogram, or undefined when levels leave it unchanged. */
+export function levelsTable(hist: Uint32Array): Uint8Array | undefined {
   let total = 0;
   for (let i = 0; i < 256; i++) total += hist[i];
-  if (total === 0) return;
+  if (total === 0) return undefined;
   const lowCut = Math.max(Math.floor(total / 100), 1);
   const highCut = Math.max(total - lowCut, 0);
   let lo = 0;
@@ -89,12 +99,12 @@ export function applyAutoLevels(img: Image): void {
       break;
     }
   }
-  if (hi <= Math.min(lo + 4, 255)) return;
+  if (hi <= Math.min(lo + 4, 255)) return undefined;
   const loF = f32(lo / 255);
   const invSpan = f32(255 / (hi - lo));
   const levels = new Uint8Array(256);
   for (let v = 0; v < 256; v++) levels[v] = round(f32(clamp(f32(f32(f32(v / 255) - loF) * invSpan), 0, 1) * 255));
-  applyChannelTable(img, levels);
+  return levels;
 }
 
 /** preprocess.rs apply_channel_table: replace the R, G and B bytes of every pixel through `table`. */

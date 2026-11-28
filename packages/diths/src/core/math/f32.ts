@@ -71,6 +71,14 @@ export function round(v: number): number {
 }
 
 /**
+ * `Math.round(v)` for an f32 value `v` from 0 to 2^31, as an int32 and several times faster in hot
+ * loops: `v + 0.5` is exact in f64 wherever it can reach the next integer.
+ */
+export function roundNonNegative(v: number): number {
+  return (v + 0.5) | 0;
+}
+
+/**
  * The shortest decimal `c * 10^p` that reads back as the float `mant * 2^exp` (IEEE round-half-even
  * parsing, so the interval ends count when `mant` is even), and of those the closest. Exact ties go to
  * an even `c` in Schubfach/zmij (serde_json) and ECMAScript's Number::toString, and up in Rust's `{}`

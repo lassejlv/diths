@@ -6,7 +6,7 @@
  */
 
 import { DithError } from "../errors.ts";
-import type { BandJob, BandResult } from "./worker.ts";
+import type { BandJob, BandResult, BandTask } from "./worker.ts";
 
 /** A worker, adapted to one shape: Web Workers and worker_threads differ in how messages arrive. */
 export interface WorkerPort {
@@ -55,7 +55,7 @@ export class WorkerPool {
   }
 
   /** Run one band job on the next idle worker; resolves to the band's output pixels. */
-  run(job: Omit<BandJob, "id">): Promise<Uint8Array> {
+  run(job: BandTask): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
       this.#queue.push({ job: { ...job, id: this.#nextId++ }, resolve, reject });
       this.#pump();
