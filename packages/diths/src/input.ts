@@ -1,11 +1,11 @@
 import { DithError, invalid, toDithError } from "./errors.ts";
 import { readURL, responseBytes, toURL } from "./io.ts";
-import { type Glue, platformDecodes } from "./wasm.ts";
+import * as engine from "./engine.ts";
 import type { Input, RgbaPixels } from "./types.ts";
 
 const KINDS = [
   "ImageData or { data, width, height }",
-  "Uint8Array / ArrayBuffer of PNG, JPEG, GIF or WebP bytes",
+  "Uint8Array / ArrayBuffer of PNG, JPEG, GIF, WebP, BMP or TIFF bytes",
   "Blob / File",
   "Response",
   "URL or URL string (a file path on Node, Bun and Deno)",
@@ -68,24 +68,27 @@ async function draw(source: Drawable): Promise<RgbaPixels> {
   }
 }
 
-/** Decode encoded image bytes: in WebAssembly when the module has decoders, else with the browser. */
-async function decode(w: Glue, bytes: Uint8Array): Promise<RgbaPixels> {
+/** Whether this runtime decodes images itself: browsers and web workers, not Deno (whose OffscreenCanvas has no 2D context). */
+function platformDecodes(): boolean {
+  const g = globalThis as { document?: unknown; WorkerGlobalScope?: unknown; Deno?: unknown };
+  return typeof createImageBitmap === "function" && (g.document !== undefined || g.WorkerGlobalScope !== undefined) && g.Deno === undefined;
+}
+
+/**
+ * Decode encoded image bytes: PNG, JPEG, GIF, WebP, BMP and TIFF with dith's own decoders, exactly
+ * as the CLI reads them, in every runtime; anything else (SVG, AVIF) with the browser where there is one.
+ */
+async function decode(bytes: Uint8Array): Promise<RgbaPixels> {
   if (!bytes.length) throw invalid("input", "the input is empty (0 bytes)", undefined, "Check the file, request or buffer actually contains an image: a failed download or a read before the data arrived gives zero bytes.");
-  if (w.decoders().length) {
-    try {
-      const img = w.decode(bytes);
-      return { data: img.rgba, width: img.width, height: img.height };
-    } catch (err) {
-      const unsupported = (err as { code?: string }).code === "INVALID_ARGUMENT";
-      if (!unsupported || !platformDecodes()) throw toDithError(err);
-    }
+  if (engine.decodes(bytes) || !platformDecodes()) {
+    const img = engine.decode(bytes);
+    return { data: img.rgba, width: img.width, height: img.height };
   }
-  if (!platformDecodes()) throw invalid("input", "this module has no image decoders and the runtime has none either", undefined, "Load dith-decode.wasm with init({ decoders: true }), or pass RGBA pixels.");
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
   } catch (err) {
-    throw invalid("input", `the browser cannot decode these bytes: ${(err as Error).message}`, undefined, "Pass PNG, JPEG, GIF or WebP bytes, or RGBA pixels.", err);
+    throw invalid("input", `the browser cannot decode these bytes: ${(err as Error).message}`, undefined, "Pass PNG, JPEG, GIF, WebP, BMP or TIFF bytes, an image the browser can decode, or RGBA pixels.", err);
   }
   try {
     return await draw(bitmap);
@@ -95,15 +98,15 @@ async function decode(w: Glue, bytes: Uint8Array): Promise<RgbaPixels> {
 }
 
 /** Turn any supported input into RGBA pixels. */
-export async function toPixels(w: Glue, input: Input): Promise<RgbaPixels> {
+export async function toPixels(input: Input): Promise<RgbaPixels> {
   try {
-    return await read(w, input);
+    return await read(input);
   } catch (err) {
     throw toDithError(err);
   }
 }
 
-async function read(w: Glue, input: Input): Promise<RgbaPixels> {
+async function read(input: Input): Promise<RgbaPixels> {
   if (input === null || input === undefined) {
     throw invalid(
       "input",
@@ -112,18 +115,18 @@ async function read(w: Glue, input: Input): Promise<RgbaPixels> {
       `A DOM query such as document.querySelector("img") returns null when nothing matches, so check the selector and that the element exists yet. Accepted inputs: ${KINDS.join("; ")}.`,
     );
   }
-  if (typeof input === "string" || input instanceof URL) return decode(w, await readURL(toURL(input)));
+  if (typeof input === "string" || input instanceof URL) return decode(await readURL(toURL(input)));
   if (typeof input !== "object") throw invalid("input", `cannot read a ${typeof input}`, KINDS);
   if (isPixels(input)) return input;
-  if (input instanceof ArrayBuffer) return decode(w, new Uint8Array(input));
-  if (ArrayBuffer.isView(input)) return decode(w, new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
+  if (input instanceof ArrayBuffer) return decode(new Uint8Array(input));
+  if (ArrayBuffer.isView(input)) return decode(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
   if (typeof Blob === "function" && input instanceof Blob) {
     const bytes = await input.arrayBuffer().catch((err: unknown) => {
       throw invalid("input", `cannot read the ${input.constructor.name}: ${(err as Error).message}`, undefined, "A File that changed or was removed after it was picked cannot be read; pick it again.", err);
     });
-    return decode(w, new Uint8Array(bytes));
+    return decode(new Uint8Array(bytes));
   }
-  if (typeof Response === "function" && input instanceof Response) return decode(w, await responseBytes(input));
+  if (typeof Response === "function" && input instanceof Response) return decode(await responseBytes(input));
   if (DRAWABLE.some((name) => isA(input, name))) return draw(input as Drawable);
   throw invalid("input", `cannot read a ${input.constructor?.name ?? "value"} of this shape`, KINDS);
 }

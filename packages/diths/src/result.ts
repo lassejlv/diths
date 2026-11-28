@@ -1,27 +1,18 @@
 import type { Recipe, ColorUsage, ImageDataLike, RgbaPixels } from "./types.ts";
 import type { SvgShape } from "./generated.ts";
-import { call, type Glue } from "./wasm.ts";
+import * as engine from "./engine.ts";
+import { toDithError } from "./errors.ts";
 import { drawTo, type DrawOptions, type DrawTarget } from "./core/render/canvas.ts";
 
-const MIME: Record<string, string> = { png: "image/png", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp" };
+const MIME: Record<string, string> = { png: "image/png", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp", jpeg: "image/jpeg", bmp: "image/bmp", tiff: "image/tiff" };
 
-/** Output formats of `encode()`, `toBlob()` and `toDataURL()`. WebP needs a dith-wasm build with the `webp` feature. */
-export type Format = "png" | "gif" | "svg" | "webp";
+/** Output formats of `encode()`, `toBlob()` and `toDataURL()`, each byte-identical to the CLI's output (JPEG drops alpha, as the CLI does). */
+export type Format = "png" | "gif" | "svg" | "webp" | "jpeg" | "bmp" | "tiff";
 
 /** `toSVG()` options; they default to the recipe's `svgShape` and `svgSkipBg`. */
 export interface SvgOptions {
   svgShape?: SvgShape;
   svgSkipBg?: boolean;
-}
-
-interface Rendered {
-  rgba: Uint8ClampedArray;
-  width: number;
-  height: number;
-  palette?: string[];
-  histogram?: ColorUsage[];
-  source?: { width: number; height: number };
-  working?: { width: number; height: number };
 }
 
 /**
@@ -46,18 +37,15 @@ export class DitherResult implements RgbaPixels {
    * for `dith apply --recipe`, to get the same pixels again.
    */
   readonly recipe: Recipe;
-  readonly #w: Glue;
-
   /** @internal */
-  constructor(w: Glue, out: Rendered, recipe: Recipe) {
-    this.#w = w;
+  constructor(out: engine.Rendered, recipe: Recipe) {
     this.data = out.rgba;
     this.width = out.width;
     this.height = out.height;
-    this.palette = out.palette ?? [];
-    this.histogram = out.histogram ?? [];
-    this.source = out.source ?? { width: out.width, height: out.height };
-    this.working = out.working ?? { width: out.width, height: out.height };
+    this.palette = out.palette;
+    this.histogram = out.histogram;
+    this.source = out.source;
+    this.working = out.working;
     this.recipe = recipe;
   }
 
@@ -82,7 +70,11 @@ export class DitherResult implements RgbaPixels {
       ...(options.svgShape !== undefined && { svg_shape: options.svgShape }),
       ...(options.svgSkipBg !== undefined && { svg_skip_bg: options.svgSkipBg }),
     };
-    return call(() => this.#w.encode(this.data, this.width, this.height, format, exp));
+    try {
+      return engine.encode(this.data, this.width, this.height, format, exp);
+    } catch (err) {
+      throw toDithError(err);
+    }
   }
 
   /** PNG bytes (indexed when the palette allows), identical to the CLI's. */
@@ -90,7 +82,7 @@ export class DitherResult implements RgbaPixels {
     return this.encode("png");
   }
 
-  /** GIF bytes. GIF holds at most 256 colors. */
+  /** GIF bytes, identical to the CLI's (quantized to 256 colors when the image has more). */
   toGIF(): Uint8Array {
     return this.encode("gif");
   }

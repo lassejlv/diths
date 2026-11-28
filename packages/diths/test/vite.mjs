@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A fresh app per Vite major (5 to 8) with the built package copied into its node_modules, as npm
-// installs it (a link would skip the dependency pre-bundling that moves the .wasm): dev server (which pre-bundles dependencies in Vite 5-7) and production build with
-// preview, each driven in headless Chromium through generate() and dither().
+// installs it (so the dev server pre-bundles it, as Vite 5-7 do with dependencies): dev server and
+// production build with preview, each driven in headless Chromium through generate() and dither(),
+// which must not fetch any .wasm.
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -40,11 +41,11 @@ const freePort = () =>
 
 const browser = await chromium.launch();
 let failed = 0;
-const check = async (label, url, wasm) => {
+const check = async (label, url) => {
   const page = await browser.newPage();
   const loaded = [];
   const errors = [];
-  page.on("response", (r) => r.url().endsWith(".wasm") && loaded.push(`${new URL(r.url()).pathname} ${r.headers()["content-type"]}`));
+  page.on("response", (r) => r.url().endsWith(".wasm") && loaded.push(new URL(r.url()).pathname));
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     await page.goto(url);
@@ -53,9 +54,9 @@ const check = async (label, url, wasm) => {
       if (!r.ok) failed++;
       console.log(`${r.ok ? "ok  " : "FAIL"} ${label}: ${r.name}${r.ok ? "" : ` (${r.error})`}`);
     }
-    if (!loaded.length || !loaded.every((l) => l.endsWith(" application/wasm") && !l.includes("decode"))) {
+    if (loaded.length || errors.length) {
       failed++;
-      console.log(`FAIL ${label}: expected only the lean dith.wasm, served as application/wasm (${loaded.join(", ") || "none"}${errors.length ? `; ${errors.join("; ")}` : ""})`);
+      console.log(`FAIL ${label}: expected no .wasm and no page errors (loaded ${loaded.join(", ") || "none"}${errors.length ? `; ${errors.join("; ")}` : ""})`);
     }
   } finally {
     await page.close();

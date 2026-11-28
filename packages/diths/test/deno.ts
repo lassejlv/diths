@@ -15,5 +15,5 @@ const fromPath = await dither(new URL("../../../assets/intro-poster.jpg", import
 const ok = (await sha256(fromPath.toPNG())) === cases.find((c) => c.id === "jpeg-manga")!.sha256;
 if (!ok) failed++;
 console.log(`${ok ? "ok  " : "FAIL"} file path input`);
-console.log(`deno ${Deno.version.deno}, dith-wasm ${info.version} (decoders: ${info.decoders.join(", ")}): ${cases.length + 1 - failed} passed, ${failed} failed`);
+console.log(`deno ${Deno.version.deno}, diths ${info.version} (decoders: ${info.decoders.join(", ")}): ${cases.length + 1 - failed} passed, ${failed} failed`);
 if (failed) Deno.exit(1);

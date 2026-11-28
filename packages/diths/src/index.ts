@@ -1,5 +1,5 @@
 /**
- * diths: deterministic dithering in WebAssembly for browsers, Node, Bun, Deno and Workers.
+ * diths: deterministic dithering for browsers, Node, Bun, Deno and Workers, in pure TypeScript.
  *
  * ```ts
  * import { dither } from "diths";
@@ -10,18 +10,17 @@
  * @module
  */
 
-import { invalid } from "./errors.ts";
+import * as engine from "./engine.ts";
+import { invalid, toDithError } from "./errors.ts";
 import { GENERATORS, type DitherOptions, type GenerateOptions, type Generator, type Preset } from "./generated.ts";
 import { toPixels } from "./input.ts";
 import { buildGenerate, buildRecipe, checkDitherOptions } from "./options.ts";
 import { DitherResult } from "./result.ts";
-import type { AlgorithmInfo, GeneratorInfo, Input, PaletteInfo, PresetInfo, Recipe } from "./types.ts";
-import { call, ready } from "./wasm.ts";
+import type { AlgorithmInfo, DithInfo, GeneratorInfo, Input, PaletteInfo, PresetInfo, Recipe } from "./types.ts";
 
 export { DithError, type DithErrorCode } from "./errors.ts";
 export { DitherResult, type Format, type SvgOptions } from "./result.ts";
 export type { DrawOptions, DrawTarget } from "./core/render/canvas.ts";
-export { init } from "./wasm.ts";
 export type {
   Algorithm,
   AlphaMode,
@@ -35,6 +34,15 @@ export type {
   SvgShape,
 } from "./generated.ts";
 export type * from "./types.ts";
+
+/** Run an engine call, rethrowing anything it throws as a DithError. */
+function call<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    throw toDithError(err);
+  }
+}
 
 /**
  * Dither an image. `input` is pixels (`ImageData`, `{ data, width, height }`), encoded bytes
@@ -51,12 +59,14 @@ export type * from "./types.ts";
  * @throws {DithError} for unreadable input, unknown options or out-of-range values.
  */
 export async function dither(input: Input, options: DitherOptions | Preset = {}): Promise<DitherResult> {
-  const w = await ready();
   const opts: DitherOptions = typeof options === "string" ? { preset: options } : options;
   checkDitherOptions(opts);
-  const recipe = buildRecipe(w, opts, false);
-  const pixels = await toPixels(w, input);
-  return new DitherResult(w, call(() => w.dither(pixels.data, pixels.width, pixels.height, recipe as never)), recipe);
+  const recipe = call(() => buildRecipe(opts, false));
+  const pixels = await toPixels(input);
+  return new DitherResult(
+    call(() => engine.dither(pixels.data, pixels.width, pixels.height, recipe)),
+    recipe,
+  );
 }
 
 /**
@@ -69,10 +79,12 @@ export async function dither(input: Input, options: DitherOptions | Preset = {})
  * @throws {DithError} for an unknown generator, unknown options or out-of-range values.
  */
 export async function generate(kind: Generator, options: GenerateOptions = {}): Promise<DitherResult> {
-  const w = await ready();
-  if (!GENERATORS.includes(kind)) throw invalid("pattern", `unknown generator '${String(kind)}'`, GENERATORS);
-  const { recipe, source } = buildGenerate(w, kind, options);
-  return new DitherResult(w, call(() => w.generate(source as never, recipe as never)), recipe);
+  if (!GENERATORS.includes(kind)) throw invalid("pattern", "unknown generator '" + String(kind) + "'", GENERATORS);
+  const { recipe, source } = call(() => buildGenerate(kind, options));
+  return new DitherResult(
+    call(() => engine.generate(source, recipe)),
+    recipe,
+  );
 }
 
 /**
@@ -80,28 +92,37 @@ export async function generate(kind: Generator, options: GenerateOptions = {}): 
  * `dith apply --emit-recipe` prints. Save it as JSON to replay the look in the CLI.
  */
 export async function recipe(options: DitherOptions | Preset = {}): Promise<Recipe> {
-  const w = await ready();
   const opts: DitherOptions = typeof options === "string" ? { preset: options } : options;
   checkDitherOptions(opts);
-  return buildRecipe(w, opts, false);
+  return call(() => buildRecipe(opts, false));
 }
 
 /** Built-in presets, each with its description, tags and full recipe. */
 export async function presets(): Promise<PresetInfo[]> {
-  return (await ready()).presets() as unknown as PresetInfo[];
+  return engine.presets() as PresetInfo[];
 }
 
 /** Built-in palettes with their hex colors. */
 export async function palettes(): Promise<PaletteInfo[]> {
-  return (await ready()).palettes() as PaletteInfo[];
+  return engine.palettes() as PaletteInfo[];
 }
 
 /** Dither algorithms, with what each suits. */
 export async function algorithms(): Promise<AlgorithmInfo[]> {
-  return (await ready()).algorithms() as AlgorithmInfo[];
+  return engine.algorithms() as AlgorithmInfo[];
 }
 
 /** Procedural generators for `generate()`. */
 export async function generators(): Promise<GeneratorInfo[]> {
-  return (await ready()).generators() as GeneratorInfo[];
+  return engine.generators() as GeneratorInfo[];
+}
+
+/**
+ * What the engine can do: `{ version, formats, decoders }`. Nothing needs loading any more; this is
+ * kept so code written for diths 0.8 (`await init()`, `init({ decoders: true })`) keeps working, and
+ * its options are ignored.
+ * @deprecated Not needed: diths is pure TypeScript and ready on import.
+ */
+export async function init(_options?: unknown): Promise<DithInfo> {
+  return engine.info();
 }

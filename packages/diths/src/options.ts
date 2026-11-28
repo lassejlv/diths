@@ -1,7 +1,7 @@
 import { DithError, invalid } from "./errors.ts";
 import { CHOICES, DITHER_FIELDS, GENERATE_FIELDS, type DitherOptions, type GenerateOptions } from "./generated.ts";
 import type { Recipe, Rgb } from "./types.ts";
-import { type Glue, call } from "./wasm.ts";
+import * as engine from "./engine.ts";
 
 const HEX = /^#?([\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i;
 
@@ -44,9 +44,9 @@ function checkNames(options: object, known: readonly string[]): void {
  * The full recipe for `options`, layered like the CLI: `recipe`, then `preset` (which replaces it),
  * then every other option. `procedural` drops a preset's photo preparation, as `dith generate` does.
  */
-export function buildRecipe(w: Glue, options: DitherOptions, procedural: boolean): Recipe {
-  let recipe = call(() => w.recipe(options.recipe ?? {})) as Recipe;
-  if (options.preset !== undefined) recipe = call(() => w.preset(options.preset as string, procedural)) as Recipe;
+export function buildRecipe(options: DitherOptions, procedural: boolean): Recipe {
+  let recipe = engine.recipe(options.recipe ?? {});
+  if (options.preset !== undefined) recipe = engine.preset(options.preset as string, procedural);
   const { colors, autoPalette, palette } = options;
   if (colors !== undefined) recipe.palette = { mode: "colors", value: rgbList(colors) };
   else if (autoPalette !== undefined) recipe.palette = { mode: "adaptive", value: autoPalette };
@@ -62,7 +62,7 @@ export function buildRecipe(w: Glue, options: DitherOptions, procedural: boolean
 }
 
 /** Split `generate()` options into the recipe and the generator options `dith generate` would use. */
-export function buildGenerate(w: Glue, pattern: string, options: GenerateOptions): { recipe: Recipe; source: Record<string, unknown> } {
+export function buildGenerate(pattern: string, options: GenerateOptions): { recipe: Recipe; source: Record<string, unknown> } {
   checkNames(options, [...Object.keys(DITHER_FIELDS), ...Object.keys(GENERATE_FIELDS)]);
   const ditherOptions: Record<string, unknown> = {};
   const source: Record<string, unknown> = { pattern, stops: rgbList("#0a0a0d,#f7f7f9") };
@@ -72,7 +72,7 @@ export function buildGenerate(w: Glue, pattern: string, options: GenerateOptions
     if (!field) ditherOptions[name] = value;
     else set(source, field, name === "stops" ? rgbList(value as string | string[]) : value);
   }
-  const recipe = buildRecipe(w, ditherOptions as DitherOptions, true);
+  const recipe = buildRecipe(ditherOptions as DitherOptions, true);
   const pre = recipe.preprocess ?? {};
   source.width = pre.width ?? source.width ?? 640;
   source.height = pre.height ?? source.height ?? 480;

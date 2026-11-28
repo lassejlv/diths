@@ -1,6 +1,6 @@
 # diths
 
-The [dith](https://github.com/lassejlv/diths) dithering engine for browsers, Node, Bun, Deno and Cloudflare Workers: WebAssembly behind one typed call, with zero dependencies. The same input and options give the same pixels in every runtime and in the `dith` CLI, byte for byte.
+The [dith](https://github.com/lassejlv/diths) dithering engine for browsers, Node, Bun, Deno and Cloudflare Workers: the whole engine in pure TypeScript behind one typed call, with zero dependencies and no WebAssembly. The same input and options give the same pixels in every runtime and in the `dith` CLI, byte for byte.
 
 ```bash
 npm install diths   # or: bun add diths, deno add npm:diths
@@ -35,9 +35,9 @@ await writeFile("out.png", out.toPNG()); // the bytes `dith apply photo.jpg --pr
 | `generate(kind, options?)` | `Promise<DitherResult>`: a procedural image (`sphere`, `mesh`, `noise`, ...) dithered, as `dith generate` does. |
 | `recipe(options?)` | `Promise<Recipe>`: the complete recipe the options resolve to, as `--emit-recipe` prints it. |
 | `presets()`, `palettes()`, `algorithms()`, `generators()` | The catalogs, as `dith list <kind> --json` shows them. |
-| `init(options?)` | Loads the WebAssembly early or from your own URL; see [Loading](#loading). Resolves to `{ version, formats, decoders }`. |
+| `init()` | Not needed: there is nothing to load. Kept for code written for 0.8; resolves to `{ version, formats, decoders }` and ignores its options. |
 
-**Inputs.** `input` is any of: `ImageData` or `{ data, width, height }` RGBA pixels (a previous result works too); encoded PNG, JPEG, GIF or WebP as `Uint8Array`, `ArrayBuffer`, `Blob`, `File` or `Response`; a URL string or `URL`, which is fetched, or on Node, Bun and Deno a file path or `file:` URL, which is read; and in browsers `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement`, `ImageBitmap`, `OffscreenCanvas` or `VideoFrame`.
+**Inputs.** `input` is any of: `ImageData` or `{ data, width, height }` RGBA pixels (a previous result works too); encoded PNG, JPEG, GIF, WebP, BMP or TIFF as `Uint8Array`, `ArrayBuffer`, `Blob`, `File` or `Response`; a URL string or `URL`, which is fetched, or on Node, Bun and Deno a file path or `file:` URL, which is read; and in browsers `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement`, `ImageBitmap`, `OffscreenCanvas` or `VideoFrame`.
 
 **`DitherResult`** is `{ data, width, height }` pixels plus:
 
@@ -50,8 +50,8 @@ await writeFile("out.png", out.toPNG()); // the bytes `dith apply photo.jpg --pr
 | `toSVG(options?)` | An SVG string; `{ svgShape: "circle" }` for halftone dots. |
 | `toImageData()` | `ImageData` where the runtime has it (browsers, Deno), else `{ data, width, height }`. |
 | `drawTo(canvas, { scale?, x?, y? })` | Paints the pixels into a `<canvas>`, `OffscreenCanvas` or 2D context, crisp at a whole-number scale; a canvas is resized to fit. |
-| `toBlob(format?)`, `toDataURL(format?)` | For downloads, uploads and `<img src>`. `format` is `"png"` (default), `"gif"` or `"svg"`. |
-| `encode(format)` | Bytes of any format the module encodes (`init()` lists them). |
+| `toBlob(format?)`, `toDataURL(format?)` | For downloads, uploads and `<img src>`. `format` is `"png"` (default), `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"` or `"tiff"`. |
+| `encode(format)` | Bytes in any of those formats, identical to what `dith apply -o out.<format>` writes. |
 
 **Errors.** Every failure is a `DithError` with the fields of the CLI's `--json` error envelope: `code` (`INVALID_ARGUMENT`, `UNKNOWN_PRESET`, `UNKNOWN_PALETTE`, `INVALID_HEX_COLOR`, `INVALID_RECIPE_JSON`, `RUNTIME_ERROR`, ...), `message`, `suggestion` and, when the set is known, `validValues`. A misspelt option fails too, listing the valid names. Inputs that cannot be read fail the same way, never as a raw `DOMException` or `TypeError`: a `null` from `document.querySelector`, an `<img>` that failed to load (the message names its `src`), an empty or non-image file, a failed fetch or a Response with an error status all give `INVALID_ARGUMENT` with a `suggestion` and the original error as `err.cause`. `err.toJSON()` is the envelope itself.
 
@@ -151,58 +151,44 @@ Start from a preset and override single options, as in the [dith skill](../../sk
 
 Render at the final display size (`maxDim`, or `width`/`height` with `fit`) and never scale the result afterwards: dither patterns are per pixel. Recipes are plain JSON, so a look tuned in the CLI with `--emit-recipe` drops straight in as `{ recipe }`.
 
-## Loading
-
-The WebAssembly loads on the first call. `init()` loads it earlier, or from somewhere else:
-
-```js
-await init();                              // now, from next to dist/index.js
-await init({ wasm: "/static/dith.wasm" }); // a URL you host (bundlers that do not handle new URL(..., import.meta.url))
-await init({ wasm: bytes });               // ArrayBuffer, Uint8Array, Response or a compiled WebAssembly.Module
-await init({ decoders: true });            // browsers: decode images exactly as the CLI does
-```
-
-Call it before the first `dither()`; options passed after the module has loaded are an error, not silently ignored. Vite picks up the .wasm files on its own through `new URL("./dith.wasm", import.meta.url)`, in `vite dev` and `vite build` on Vite 5 to 8 (`bun run test:vite` checks each; `diths@0.8.0` fails in `vite dev` on Vite 5 to 7, where dependency pre-bundling moves the module and the .wasm is not found, so upgrade or add `optimizeDeps: { exclude: ["diths"] }`); webpack 5 handles the same pattern but is not tested here. With esbuild or another bundler that does not, copy `diths/dith.wasm` (or `diths/dith-decode.wasm`) to your assets and pass its URL. On Cloudflare Workers the `workerd` export condition imports `dith-decode.wasm` as a module, so wrangler bundles it with no configuration.
-
 ## Runtimes
 
-| Runtime | Module | Encoded images are decoded by | Checked in CI |
-| --- | --- | --- | --- |
-| Browsers and web workers | `dith.wasm` | The browser (`createImageBitmap`), or the CLI's decoders with `init({ decoders: true })` | Chromium, through Vite and from plain `<script type="module">` |
-| Node ≥ 20.16, Bun | `dith-decode.wasm` | WebAssembly: PNG, JPEG, GIF, WebP | Node 24, Bun |
-| Deno | `dith-decode.wasm` | WebAssembly; needs `--allow-read` for local files and the .wasm | Deno 2 |
-| Cloudflare Workers | `dith-decode.wasm` | WebAssembly | workerd, through Miniflare |
+diths is plain ES modules with no WebAssembly and no runtime dependencies, so it loads like any other package: bundlers (Vite 5 to 8 in dev and build, checked in CI), a plain `<script type="module">`, Node, Bun, Deno and Cloudflare Workers need no configuration.
 
-The two modules are the same engine; `dith-decode.wasm` adds dith-core's own PNG, JPEG, GIF and WebP decoders. Browsers default to the lighter one because they decode images themselves, but browser decoding is not the CLI's: JPEG decoders differ between browsers and from dith's, and translucent pixels lose precision through the canvas (premultiplied alpha). Opaque PNG, GIF and WebP decode identically. When exact CLI parity on JPEG or alpha matters in a browser, use `init({ decoders: true })`. Outside browsers there is no fallback, so other formats (AVIF, BMP, SVG) fail with `INVALID_ARGUMENT`; decode them yourself and pass pixels.
+| Runtime | Encoded images are decoded by | Checked in CI |
+| --- | --- | --- |
+| Browsers and web workers | dith's own decoders for PNG, JPEG, GIF, WebP, BMP and TIFF; anything else (SVG, AVIF) by the browser | Chromium, through Vite and from plain `<script type="module">` |
+| Node ≥ 20.16, Bun | dith's own decoders | Node 24, Bun |
+| Deno | dith's own decoders; needs `--allow-read` for local files | Deno 2 |
+| Cloudflare Workers | dith's own decoders | workerd, through Miniflare |
+
+dith's decoders are TypeScript ports of the ones the CLI reads files with, so an encoded image decodes to the CLI's exact pixels in every runtime, JPEG and translucent PNG included. Outside browsers, formats they do not read fail with `INVALID_ARGUMENT`; decode those yourself and pass pixels.
 
 ## Size
 
 | File | Raw | gzip -9 | brotli -q 11 |
 | --- | ---: | ---: | ---: |
-| JS (`dist/index.js` and its chunk), as shipped | 39.9 KB | 12.9 KB | 11.4 KB |
-| JS, minified | 20.0 KB | 7.9 KB | 7.1 KB |
-| `dith.wasm` (browsers) | 840.4 KB | 345.6 KB | 272.3 KB |
-| `dith-decode.wasm` (Node, Bun, Deno, Workers) | 1,267.8 KB | 502.8 KB | 387.6 KB |
+| JS (`dist/index.js`), as shipped | 721.6 KB | 201.1 KB | 165.2 KB |
+| JS, minified | 340.4 KB | 118.6 KB | 100.8 KB |
 
-A runtime downloads one of the two modules. `bun run size` prints this table for the current build.
+That is everything a runtime downloads: there is no .wasm. `bun run size` prints this table for the current build.
 
 ## Develop
 
 ```bash
 cd packages/diths
 bun install
-bun run wasm       # build dith.wasm and dith-decode.wasm (needs what crates/dith-wasm/README.md lists)
 bun run gen        # regenerate src/generated.ts and the options tables from `dith capabilities`
 bun run build      # tsdown: dist/ (ESM and .d.ts)
 bun run fixtures   # CLI reference outputs for the tests (needs target/release/dith)
 bun run test && bun run test:bun && bun run test:browser && bun run test:deno && bun run test:workers && bun run test:cdn && bun run test:vite
 ```
 
-The tests compare every runtime's output with SHA-256 hashes of what the native CLI writes for the same cases, so a pass means byte-identical output across runtimes and with the CLI. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which dith-core computes with its own deterministic `dith_core::detmath`, so native and WebAssembly agree there to the bit.
+The tests compare every runtime's output with SHA-256 hashes of what the native CLI writes for the same cases, so a pass means byte-identical output across runtimes and with the CLI. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which dith-core computes with its own deterministic `dith_core::detmath` and the TypeScript core ports bit for bit.
 
 ## Publish
 
-Publishing is the `npm` workflow ([.github/workflows/npm.yml](../../.github/workflows/npm.yml)). It runs when a GitHub release is published, or by hand with a tag (Actions → npm → Run workflow). It checks out the tag, fails unless the tag, `package.json` and the Rust workspace version in `Cargo.toml` agree (`bun run check:version` checks the last two locally), rebuilds both .wasm modules, runs every test above and then runs `npm publish --provenance --access public`. A version already on npm is skipped without failing, so re-running a release is safe. `prepublishOnly` rebuilds the WebAssembly and `dist/` on every publish, so a stale build cannot ship, and `publishConfig.provenance` asks for a provenance attestation, which only a CI provider such as GitHub Actions can produce.
+Publishing is the `npm` workflow ([.github/workflows/npm.yml](../../.github/workflows/npm.yml)). It runs when a GitHub release is published, or by hand with a tag (Actions → npm → Run workflow). It checks out the tag, fails unless the tag, `package.json` and the Rust workspace version in `Cargo.toml` agree (`bun run check:version` checks the last two locally), builds `dist/`, runs every test above and then runs `npm publish --provenance --access public`. A version already on npm is skipped without failing, so re-running a release is safe. `prepublishOnly` rebuilds `dist/` on every publish, so a stale build cannot ship, and `publishConfig.provenance` asks for a provenance attestation, which only a CI provider such as GitHub Actions can produce.
 
 The workflow authenticates in one of two ways, and tries the first before the second:
 

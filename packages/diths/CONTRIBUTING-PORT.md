@@ -1,6 +1,6 @@
 # Porting dith-core to TypeScript
 
-`packages/diths` is becoming a pure-TypeScript implementation of the dith engine, with zero runtime dependencies, pixel-identical to dith v0.8.1. The Rust crates stay until the port matches the frozen oracle; the public API in `src/index.ts` keeps running the WebAssembly build until the switch.
+`packages/diths` is becoming a pure-TypeScript implementation of the dith engine, with zero runtime dependencies, pixel-identical to dith v0.8.1. The Rust crates stay until the port matches the frozen oracle. The public API in `src/index.ts` runs on this core (`src/engine.ts`); there is no WebAssembly build any more.
 
 ## The parity bar
 
@@ -91,7 +91,7 @@ The single-threaded path is the reference; the parity harness must pass with and
 
 ## Benchmarks
 
-`bench/run.ts` times the TS core against dith v0.8.1 native and diths@0.8.1 (WebAssembly) on DITH-13's corpus and matrix (`scripts/bench/cases.json`, corpus from `scripts/bench/fetch-corpus.py`), end to end and engine only, as Markdown tables. Run it on an idle machine:
+`bench/run.ts` times the TS core against dith v0.8.1 native on DITH-13's corpus and matrix (`scripts/bench/cases.json`, corpus from `scripts/bench/fetch-corpus.py`), end to end and engine only, as Markdown tables. Run it on an idle machine:
 
 ```sh
 python3 scripts/bench/fetch-corpus.py bench-corpus      # needs Pillow

@@ -1,13 +1,10 @@
 import { describe, expect, test } from "vite-plus/test";
-import { dither, generate, init, type Generator } from "../dist/index.js";
-import { cases, input, platformExact, sha256 } from "./fixtures.ts";
+import { dither, generate, type Generator } from "../dist/index.js";
+import { cases, input, sha256 } from "./fixtures.ts";
 
-const info = await init();
-const wasmDecodes = info.decoders.length > 0;
-
-describe(`same bytes as the dith CLI (${wasmDecodes ? "wasm" : "platform"} decoding)`, () => {
+describe("same bytes as the dith CLI", () => {
   for (const c of cases) {
-    test.skipIf(!wasmDecodes && !platformExact(c))(c.id, async () => {
+    test(c.id, async () => {
       const out = c.generate ? await generate(c.generate as Generator, c.options) : await dither(input(c.input!), c.options);
       const bytes = c.format === "svg" ? out.toSVG() : c.format === "gif" ? out.toGIF() : out.toPNG();
       expect(await sha256(bytes), c.cli).toBe(c.sha256);

@@ -141,29 +141,21 @@ export interface GeneratorInfo {
   motion: string;
 }
 
-/** Where the WebAssembly module comes from: a URL, its bytes, a fetch `Response` or a compiled module. */
-export type WasmSource = string | URL | Request | Response | Promise<Response> | BufferSource | WebAssembly.Module;
+/** @deprecated diths no longer loads WebAssembly; kept so 0.8 code that names the type compiles. */
+export type WasmSource = unknown;
 
+/** @deprecated `init()` takes no options any more; kept so 0.8 code that names the type compiles. */
 export interface InitOptions {
-  /**
-   * The .wasm to load. By default the package loads its own: `dith.wasm` in browsers, which decode
-   * images with the platform, and `dith-decode.wasm` (PNG, JPEG, GIF and WebP decoders built in)
-   * everywhere else. Pass a URL or bytes to host it yourself.
-   */
-  wasm?: WasmSource;
-  /**
-   * Load `dith-decode.wasm` in browsers too (115 KB more brotli), so encoded images decode exactly
-   * as the dith CLI decodes them instead of with the browser's codecs. Ignored when `wasm` is set.
-   */
+  wasm?: unknown;
   decoders?: boolean;
 }
 
-/** What the loaded module can do. */
+/** What the engine can do. */
 export interface DithInfo {
-  /** dith-core version of the module. */
+  /** The package version. */
   version: string;
-  /** Formats `result.encode()` writes, for example `["png", "svg", "gif"]`. */
+  /** Formats `result.encode()` writes: png, svg, gif, webp, jpeg, bmp and tiff. */
   formats: string[];
-  /** Encoded formats decoded in WebAssembly; empty for `dith.wasm`, which uses the platform. */
+  /** Encoded formats `dither()` decodes itself, exactly as the dith CLI does: png, jpeg, gif, webp, bmp and tiff. */
   decoders: string[];
 }

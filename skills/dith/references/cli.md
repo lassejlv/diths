@@ -421,7 +421,7 @@ Without `--json`, errors print as `error [CODE]: message` followed by `hint: sug
 
 ## Use from JavaScript
 
-The `diths` npm package (`npm install diths`, source in `packages/diths`) runs the same engine as WebAssembly in browsers, Node ≥ 20.16, Bun, Deno and Cloudflare Workers. Each shared dither flag is an option in camelCase (`--pixel-size 3` is `pixelSize: 3`, `--no-serpentine` is `serpentine: false`), `dith generate` flags are `generate()` options (`--canvas-width` is `canvasWidth`), and layering is the CLI's: `recipe`, then `preset`, then the other options.
+The `diths` npm package (`npm install diths`, source in `packages/diths`) runs the same engine, ported to pure TypeScript, in browsers, Node ≥ 20.16, Bun, Deno and Cloudflare Workers. Each shared dither flag is an option in camelCase (`--pixel-size 3` is `pixelSize: 3`, `--no-serpentine` is `serpentine: false`), `dith generate` flags are `generate()` options (`--canvas-width` is `canvasWidth`), and layering is the CLI's: `recipe`, then `preset`, then the other options.
 
 | CLI | JavaScript |
 | --- | --- |
@@ -431,4 +431,4 @@ The `diths` npm package (`npm install diths`, source in `packages/diths`) runs t
 | `dith list presets --json` | `await presets()` (also `palettes()`, `algorithms()`, `generators()`) |
 | `--json` error envelope | `DithError`: `code`, `message`, `suggestion`, `validValues`; `err.toJSON()` is the envelope |
 
-PNG, GIF and SVG bytes match the CLI's for the same input and flags. The package has no `animate`, `batch`, `compare`, `preview`, `diff`, `--palette-file`, `--overlay`, `--shape` or `--paint`. See [packages/diths/README.md](../../../packages/diths/README.md) for inputs, loading and the full option table.
+PNG, GIF, SVG, WebP, JPEG, BMP and TIFF bytes match the CLI's for the same input and flags. The package has no `animate`, `batch`, `compare`, `preview`, `diff`, `--palette-file`, `--overlay`, `--shape` or `--paint`. See [packages/diths/README.md](../../../packages/diths/README.md) for inputs, runtimes and the full option table.
