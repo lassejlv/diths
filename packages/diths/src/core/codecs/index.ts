@@ -9,6 +9,7 @@ import type { Image, ResolvedRecipe } from "../types.ts";
 import { encodeBmp } from "./bmp.ts";
 import { neuquantQuantizer } from "../animate/neuquant.ts";
 import { decodeGif, encodeGifFallback, encodeGifStill } from "./gif.ts";
+import { decodeBmp } from "./bmp-decode.ts";
 import { encodeJpeg } from "./jpeg.ts";
 import { decodeJpeg } from "./jpeg-decode.ts";
 import { renderKitty } from "./kitty.ts";
@@ -16,7 +17,9 @@ import { decodePng, encodePng, isPng } from "./png.ts";
 import { renderSvg } from "./svg.ts";
 import { renderAscii, renderBraille } from "./text.ts";
 import { encodeTiff } from "./tiff.ts";
+import { decodeTiff } from "./tiff-decode.ts";
 import { encodeWebp } from "./webp.ts";
+import { decodeWebp } from "./webp-decode.ts";
 
 const utf8 = new TextEncoder();
 
@@ -122,6 +125,12 @@ export function decodeImage(bytes: Uint8Array): Image {
       return decodeJpeg(bytes);
     case "gif":
       return decodeGif(bytes);
+    case "webp":
+      return decodeWebp(bytes);
+    case "bmp":
+      return decodeBmp(bytes);
+    case "tiff":
+      return decodeTiff(bytes);
     case null:
       return notPorted("input:unknown");
     default:

@@ -8,6 +8,7 @@
  */
 
 import { DithError } from "../errors.ts";
+import { adler32 } from "./deflate.ts";
 
 function corrupt(reason: string): never {
   throw new DithError("INVALID_ARGUMENT", `invalid argument 'input': corrupt deflate data (${reason})`, "Pass PNG, JPEG, GIF or WebP bytes, or RGBA pixels.");
@@ -167,6 +168,232 @@ export function inflate(input: Uint8Array, start = 0, sizeHint: number = input.l
 export function zlibDecompress(input: Uint8Array, sizeHint?: number): Uint8Array {
   if (input.length < 2 || (input[0] & 15) !== 8 || ((input[0] << 8) | input[1]) % 31 !== 0) corrupt("bad zlib header");
   return inflate(input, 2, sizeHint);
+}
+
+
+/** What a flate2 ZlibDecoder reader gets from a stream: the bytes decoded and whether the stream ended. */
+export interface StreamRead {
+  data: Uint8Array;
+  /** The final block and a matching Adler-32 trailer were read. */
+  ended: boolean;
+}
+
+const STREAM_BUFFER = 32 * 1024;
+const STOP = new Error("the reader has its bytes");
+// A code no complete table has: miniz_oxide's invalid entry (symbol 286, one bit) without a symbol.
+const INVALID = (0x7ff << 4) | 1;
+
+/**
+ * A Huffman table with miniz_oxide's checks (init_tree): over-subscribed codes fail, and so do
+ * incomplete ones unless they use at most 1-bit codes (never for the code-length code). Entries are
+ * symbol << 4 | length; unused ones are INVALID.
+ */
+function strictTable(lengths: Uint8Array, codeLengths: boolean): Int32Array {
+  const counts = new Uint16Array(16);
+  for (let i = 0; i < lengths.length; i++) counts[lengths[i]]++;
+  let left = 1;
+  let total = 0;
+  let max = 0;
+  for (let len = 1; len < 16; len++) {
+    if (counts[len]) max = len;
+    total = (total + counts[len]) * 2;
+    left = left * 2 - counts[len];
+    if (left < 0) corrupt("over-subscribed Huffman code");
+  }
+  if (total !== 65536 && (codeLengths || max > 1)) corrupt("incomplete Huffman code");
+  const bits = Math.max(max, 1);
+  const table = new Int32Array(1 << bits).fill(INVALID);
+  const next = new Uint16Array(16);
+  for (let len = 1, code = 0; len < 16; len++) {
+    code = (code + (len > 1 ? counts[len - 1] : 0)) << 1;
+    next[len] = code;
+  }
+  for (let sym = 0; sym < lengths.length; sym++) {
+    const len = lengths[sym];
+    if (!len) continue;
+    let code = next[len]++;
+    let rev = 0;
+    for (let i = 0; i < len; i++) {
+      rev = (rev << 1) | (code & 1);
+      code >>= 1;
+    }
+    for (let i = rev; i < table.length; i += 1 << len) table[i] = (sym << 4) | len;
+  }
+  return table;
+}
+
+const STRICT_FIXED_LIT = strictTable(Uint8Array.from({ length: 288 }, (_, i) => (i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)), false);
+const STRICT_FIXED_DIST = strictTable(new Uint8Array(32).fill(5), false);
+
+/**
+ * Read a zlib stream at input[start..] the way tiff 0.11 reads a Deflate strip through flate2's
+ * streaming ZlibDecoder (miniz_oxide 0.9.1), for a reader that wants `wanted` bytes:
+ *
+ * - Input arrives in 32 KiB reads from `start` to the end of `input` (the strip's byte count is
+ *   not a bound), and output goes through a 32 KiB window that starts out zeroed, so a distance
+ *   reaching before the first byte copies zeros instead of failing.
+ * - Decoding stops at the decoder's first pause once `wanted` bytes are out: when an input read is
+ *   used up, or when the window is full and the next token (already decoded) needs room. Damage past
+ *   that point goes unseen; a short stream returns what it produced.
+ * - miniz's checks apply: the header's dictionary flag and window size, stored block lengths, table
+ *   sizes, complete Huffman codes, and the Adler-32 trailer when decoding reaches it.
+ */
+export function zlibStream(input: Uint8Array, start: number, wanted: number): StreamRead {
+  const end = input.length;
+  let out = new Uint8Array(Math.max(1024, Math.min(wanted + STREAM_BUFFER, 1 << 28)));
+  let op = 0;
+  let pos = start;
+  let bitBuf = 0;
+  let bitCount = 0;
+  let readEnd = Math.min(start + STREAM_BUFFER, end);
+  let windowEnd = STREAM_BUFFER;
+  let ended = false;
+
+  // Bits past the input read as zeros for peeking; room() decides whether they may be consumed.
+  const load = (n: number) => {
+    while (bitCount < n) {
+      if (pos < end) bitBuf |= input[pos] << bitCount;
+      pos++;
+      bitCount += 8;
+    }
+  };
+  /** The next n bits must lie inside the current input read: past it the decoder pauses for more. */
+  const room = (n: number) => {
+    while ((pos - readEnd) * 8 - bitCount + n > 0) {
+      if (op >= wanted || readEnd >= end) throw STOP;
+      readEnd = Math.min(readEnd + STREAM_BUFFER, end);
+    }
+  };
+  const bits = (n: number) => {
+    load(n);
+    room(n);
+    const v = bitBuf & ((1 << n) - 1);
+    bitBuf >>>= n;
+    bitCount -= n;
+    return v;
+  };
+  const symbol = (table: Int32Array) => {
+    const max = 31 - Math.clz32(table.length);
+    load(max);
+    const e = table[bitBuf & (table.length - 1)];
+    const len = e & 15;
+    room(len);
+    bitBuf >>>= len;
+    bitCount -= len;
+    return e >> 4;
+  };
+  const grow = (n: number) => {
+    if (op + n <= out.length) return;
+    const bigger = new Uint8Array(Math.max(out.length * 2, op + n));
+    bigger.set(out.subarray(0, op));
+    out = bigger;
+  };
+  /** The window is full: the decoder pauses here, and stays paused once the reader has its bytes. */
+  const windowFull = () => {
+    if (op >= wanted) throw STOP;
+    windowEnd += STREAM_BUFFER;
+  };
+
+  try {
+    const cmf = bits(8);
+    const flg = bits(8);
+    if ((cmf * 256 + flg) % 31 !== 0 || (flg & 0x20) !== 0 || (cmf & 15) !== 8 || cmf >> 4 > 7) corrupt("bad zlib header");
+    let last = 0;
+    while (!last) {
+      last = bits(1);
+      const type = bits(2);
+      if (type === 0) {
+        const drop = bitCount & 7;
+        bitBuf >>>= drop;
+        bitCount -= drop;
+        const len = bits(8) | (bits(8) << 8);
+        const nlen = bits(8) | (bits(8) << 8);
+        if (len !== (~nlen & 0xffff)) corrupt("bad stored block length");
+        let k = 0;
+        for (; k < len && bitCount > 0; k++) {
+          const b = bits(8);
+          if (op === windowEnd) windowFull();
+          grow(1);
+          out[op++] = b;
+        }
+        while (k < len) {
+          if (op === windowEnd) windowFull();
+          if (pos >= readEnd) room(8);
+          const n = Math.min(len - k, readEnd - pos, windowEnd - op);
+          grow(n);
+          out.set(input.subarray(pos, pos + n), op);
+          op += n;
+          pos += n;
+          k += n;
+        }
+        continue;
+      }
+      let lit: Int32Array;
+      let dist: Int32Array;
+      if (type === 1) {
+        lit = STRICT_FIXED_LIT;
+        dist = STRICT_FIXED_DIST;
+      } else if (type === 2) {
+        const hlit = bits(5) + 257;
+        const hdist = bits(5) + 1;
+        const hclen = bits(4) + 4;
+        if (hlit > 286 || hdist > 30) corrupt("bad table sizes");
+        const cl = new Uint8Array(19);
+        for (let i = 0; i < hclen; i++) cl[CL_ORDER[i]] = bits(3);
+        const clTable = strictTable(cl, true);
+        const total = hlit + hdist;
+        const lengths = new Uint8Array(total + 138);
+        let i = 0;
+        while (i < total) {
+          const s = symbol(clTable);
+          if (s < 16) {
+            lengths[i++] = s;
+          } else {
+            if (s === 16 && i === 0) corrupt("repeat with no previous length");
+            const rep = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7);
+            lengths.fill(s === 16 ? lengths[i - 1] : 0, i, i + rep);
+            i += rep;
+          }
+        }
+        if (i !== total) corrupt("code lengths overflow");
+        lit = strictTable(lengths.subarray(0, hlit), false);
+        dist = strictTable(lengths.subarray(hlit, total), false);
+      } else {
+        return corrupt("reserved block type");
+      }
+      for (;;) {
+        const s = symbol(lit);
+        if (s < 256) {
+          if (op === windowEnd) windowFull();
+          grow(1);
+          out[op++] = s;
+          continue;
+        }
+        if (s === 256) break;
+        if (s > 285) corrupt("bad length");
+        const li = s - 257;
+        const len = LEN_BASE[li] + bits(LEN_EXTRA[li]);
+        const di = symbol(dist);
+        if (di > 29) corrupt("bad distance");
+        const d = DIST_BASE[di] + bits(DIST_EXTRA[di]);
+        grow(len);
+        for (let k = 0; k < len; k++) {
+          if (op === windowEnd) windowFull();
+          out[op] = op >= d ? out[op - d] : 0;
+          op++;
+        }
+      }
+    }
+    const drop = bitCount & 7;
+    bitBuf >>>= drop;
+    bitCount -= drop;
+    const trailer = ((bits(8) << 24) | (bits(8) << 16) | (bits(8) << 8) | bits(8)) >>> 0;
+    if (trailer !== adler32(out.subarray(0, op)) >>> 0) corrupt("Adler-32 mismatch");
+    ended = true;
+  } catch (err) {
+    if (err !== STOP) throw err;
+  }
+  return { data: out.subarray(0, op), ended };
 }
 
 export { adler32, deflateRaw, EFFORT_DEFAULT, EFFORT_HIGH, EFFORT_TRIAL, zlibCompress, type Effort } from "./deflate.ts";
