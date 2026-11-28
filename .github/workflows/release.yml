@@ -37,25 +37,26 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      # bun build --aot only exists on canary builds and cannot cross-compile, so every target is
+      # built on its own runner.
+      - name: Install Bun (canary)
+        uses: oven-sh/setup-bun@v2
         with:
-          targets: ${{ matrix.target }}
+          bun-version: canary
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
       - name: Build release binary
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        working-directory: apps/cli
+        run: bun scripts/build.ts --outfile dist/dith
 
       - name: Check glibc symbol floor
         if: contains(matrix.target, 'linux-gnu')
         shell: bash
         run: |
           set -euo pipefail
-          bin="target/${{ matrix.target }}/release/dith"
+          bin="apps/cli/dist/dith"
           objdump -T "$bin" \
             | awk '{ for (i = 1; i < NF; i++) if ($i ~ /^\(?GLIBC_[0-9.]+\)?$/) { v = $i; gsub(/[()]|GLIBC_/, "", v); print v, $NF } }' \
             | sort -u > glibc-syms.txt
@@ -75,7 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           asset="dith-${{ matrix.target }}.tar.gz"
-          tar -czf "$asset" -C "target/${{ matrix.target }}/release" dith
+          tar -czf "$asset" -C apps/cli/dist dith
           if command -v sha256sum >/dev/null 2>&1; then
             sha256sum "$asset" > "${asset}.sha256"
           else

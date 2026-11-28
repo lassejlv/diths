@@ -9,51 +9,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  lint:
-    name: Format & Clippy
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Check formatting
-        run: cargo fmt --all --check
-
-      - name: Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
-
-  test:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Test
-        run: cargo test --locked
-
   glibc-floor:
     name: glibc floor (x86_64 release)
     runs-on: ubuntu-24.04
@@ -64,20 +20,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Bun (canary, for --aot)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: canary
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
       - name: Build release binary
-        run: cargo build --release --locked
+        working-directory: apps/cli
+        run: bun scripts/build.ts --outfile dist/dith
 
       - name: Check glibc symbol floor
         shell: bash
         run: |
           set -euo pipefail
-          bin="target/release/dith"
+          bin="apps/cli/dist/dith"
           objdump -T "$bin" \
             | awk '{ for (i = 1; i < NF; i++) if ($i ~ /^\(?GLIBC_[0-9.]+\)?$/) { v = $i; gsub(/[()]|GLIBC_/, "", v); print v, $NF } }' \
             | sort -u > glibc-syms.txt
@@ -102,12 +61,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
       - name: Install Node
         uses: actions/setup-node@v7
         with:
@@ -121,15 +74,11 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Build the dith CLI (reference output and capabilities)
-        working-directory: .
-        run: cargo build --release --locked -p dith-cli
-
       - name: Install dependencies (workspace root)
         working-directory: .
         run: bun install --frozen-lockfile
 
-      - name: Version matches the Rust workspace
+      - name: Version matches src/version.ts
         run: node scripts/version.mjs
 
       - name: Generated types and option tables are current
@@ -140,9 +89,6 @@ jobs:
 
       - name: Build with tsdown
         run: bun run build
-
-      - name: CLI reference fixtures
-        run: bun run fixtures
 
       - name: Test (Node)
         run: bun run test
