@@ -2,25 +2,22 @@
  * animate.rs encode_gif's frame planning: exact palette indices per frame, the delta region and
  * disposal of every frame against what a decoder's canvas shows, which unchanged pixels may be
  * stored transparent, and the fill rule chosen on the largest frames. Frames whose colours do not
- * fit one table go through NeuQuant (encode_quantized_gif). The byte writers are gif-writer.ts.
+ * fit one table go through NeuQuant (encode_quantized_gif). The byte writers are codecs/gif.ts.
  */
 
 import { DithError } from "../errors.ts";
 import { f32 } from "../math/f32.ts";
 import type { Palette } from "../palette/palette.ts";
 import type { Frame } from "../types.ts";
-import { gifLzwCompress, writeGif, writeQuantizedGif, type GifDisposal, type GifLzwFrame } from "./gif-writer.ts";
-import { quantizeRgbaFrame } from "./neuquant.ts";
+import { encodeGifQuantized, gifDelayCentis, lzwCompress, writeGif, type GifDisposal, type GifFrame } from "../codecs/gif.ts";
+import { neuquantQuantizer } from "./neuquant.ts";
 
 /** An anyhow error of the Rust encoder (the CLI reports RUNTIME_ERROR). */
 function runtime(message: string): DithError {
   return new DithError("RUNTIME_ERROR", message, "Check the input and options; the same recipe should fail the same way in the dith CLI.");
 }
 
-/** gif_delay_centis: 10 ms steps, rounded, at least 20 ms. */
-export function gifDelayCentis(delayMs: number): number {
-  return Math.min(Math.max(Math.floor((delayMs + 5) / 10), 2), 65535);
-}
+export { gifDelayCentis };
 
 /** Rectangle of the canvas one GIF frame covers. */
 export interface GifRegion {
@@ -89,8 +86,8 @@ export class GifCanvas {
         }
       }
     }
-    if (x0 < 0) return { region: { x: 0, y: 0, w: 1, h: 1 }, disposal: 1 };
-    return { region: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, disposal: mustClear ? 2 : 1 };
+    if (x0 < 0) return { region: { x: 0, y: 0, w: 1, h: 1 }, disposal: "keep" };
+    return { region: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, disposal: mustClear ? "background" : "keep" };
   }
 
   /** GifCanvas::frame_pixels: indices inside `region`, and per pixel whether the canvas already shows it (empty when none does). */
@@ -122,7 +119,7 @@ const GIF_TRANSPARENT_RUN = 16;
 
 /** UnchangedFill::compress. */
 export function compressWithFill(fill: UnchangedFill, pixels: Uint8Array, optional: Uint8Array, transparent: number): { minCodeSize: number; lzw: Uint8Array } {
-  if (fill === "color") return gifLzwCompress({ pixels, optional: new Uint8Array(0), transparent });
+  if (fill === "color") return lzwCompress({ pixels, optional: new Uint8Array(0), transparent });
   const filled = pixels.slice();
   let still = optional.slice();
   let any = false;
@@ -136,7 +133,7 @@ export function compressWithFill(fill: UnchangedFill, pixels: Uint8Array, option
     start = end;
   }
   if (!any) still = new Uint8Array(0);
-  return gifLzwCompress({ pixels: filled, optional: still, transparent });
+  return lzwCompress({ pixels: filled, optional: still, transparent });
 }
 
 /** encode_gif: an exact-palette, delta-encoded looping GIF (`loops` 0 = forever), or a NeuQuant one when the palette does not fit. */
@@ -151,7 +148,7 @@ export function encodeGif(frames: readonly Frame[], palette: Palette, loops: num
     for (let i = 3; i < px.length && !hasTransparency; i += 4) if (px[i] < 128) hasTransparency = true;
     if (hasTransparency) break;
   }
-  if (perFramePalette || palette.length > (hasTransparency ? 255 : 256)) return encodeQuantizedGif(frames, w, h, loops);
+  if (perFramePalette || palette.length > (hasTransparency ? 255 : 256)) return encodeGifQuantized(frames, loops, neuquantQuantizer);
 
   const n = palette.length;
   const reserved = n < 256 ? n : null;
@@ -187,7 +184,7 @@ export function encodeGif(frames: readonly Frame[], palette: Palette, loops: num
     const canvas = new GifCanvas(i > 0 ? indexFrames[i - 1] : null, hasTransparency ? cleared : null, w, blank);
     const next = hasTransparency ? indexFrames[(i + 1) % indexFrames.length] : null;
     const { region, disposal } = canvas.plan(indexFrames[i], next);
-    cleared = disposal === 2 ? region : null;
+    cleared = disposal === "background" ? region : null;
     plans.push({ canvas, region, disposal });
   }
 
@@ -209,7 +206,7 @@ export function encodeGif(frames: readonly Frame[], palette: Palette, loops: num
     }
   }
 
-  const gifFrames: GifLzwFrame[] = plans.map((p, i) => {
+  const gifFrames: GifFrame[] = plans.map((p, i) => {
     let best: { minCodeSize: number; lzw: Uint8Array } | null = null;
     for (const r of probeResults) if (r.frame === i && (!best || r.out.lzw.length < best.lzw.length)) best = r.out;
     const { pixels, optional } = stored[i];
@@ -227,14 +224,4 @@ export function encodeGif(frames: readonly Frame[], palette: Palette, loops: num
     };
   });
   return writeGif(w, h, table, loops, gifFrames);
-}
-
-/** encode_quantized_gif: every frame quantized to its own palette (gif's from_rgba_speed at speed 10) and stored whole. */
-function encodeQuantizedGif(frames: readonly Frame[], w: number, h: number, loops: number): Uint8Array {
-  return writeQuantizedGif(
-    w,
-    h,
-    loops,
-    frames.map((f) => ({ ...quantizeRgbaFrame(w, h, f.image.data, 10), delay: gifDelayCentis(f.delayMs) })),
-  );
 }

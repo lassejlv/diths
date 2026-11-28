@@ -1,6 +1,7 @@
 /**
- * NeuQuant colour quantisation, ported op for op from color_quant 1.1.0 (lib.rs), and gif 0.14.2's
- * `Frame::from_rgba_speed`, which dith's animated-GIF writer uses per frame.
+ * NeuQuant colour quantisation, ported op for op from color_quant 1.1.0 (lib.rs): what the gif
+ * crate runs on frames with more than 256 colours (stills through `encode_image`, animation frames
+ * through `encode_quantized_gif`).
  *
  * The crate trains in f64, so the network math is plain JS arithmetic in the crate's order; integer
  * state (alpha, radius, positions, the colour map and netindex) stays integer. Bit-exact against the
@@ -336,109 +337,12 @@ export class NeuQuant {
   }
 }
 
-/** A GIF frame's colour data as gif 0.14.2's `Frame::from_rgba_speed` produces it. */
-export interface QuantizedFrame {
-  /** One palette index per pixel. */
-  indices: Uint8Array;
-  /** RGB triples: 256 from NeuQuant, or the exact palette's length (at most 256). */
-  palette: Uint8Array;
-  /** Palette index of the transparent colour, or null when no pixel has alpha 0. */
-  transparent: number | null;
-}
-
-const SET_SIZE = 1024;
-const SET_MASK = SET_SIZE - 1;
-
 /**
- * gif 0.14.2's `Frame::from_rgba_speed(width, height, rgba, speed)`. Leaves `rgba` untouched (the
- * crate rewrites its buffer: nonzero alpha becomes 255 and every alpha-0 pixel takes the first one's
- * RGBA). An exact palette sorted by (r, g, b, a) when at most 256 distinct colours remain, NeuQuant
- * with `speed` as its sample factor otherwise.
+ * The gif crate's NeuQuant step for frames with more than 256 colours: `NeuQuant::new(speed, 256,
+ * rgba)`, its RGB colour map and every pixel's `index_of`. This is the quantiser the GIF writer
+ * (codecs/gif.ts) takes; it hands `rgba` over already rewritten the way `from_rgba_speed` does.
  */
-export function quantizeRgbaFrame(width: number, height: number, rgba: Uint8Array, speed: number): QuantizedFrame {
-  const n = width * height;
-  if (rgba.length !== n * 4) throw new RangeError("quantizeRgbaFrame: pixel data does not match width and height");
-  if (!Number.isInteger(speed) || speed < 1 || speed > 30) throw new RangeError("quantizeRgbaFrame: speed must be in 1..=30");
-
-  const px = rgba.slice();
-  let hasT = false;
-  let tr = 0;
-  let tg = 0;
-  let tb = 0;
-  for (let o = 0; o < px.length; o += 4) {
-    if (px[o + 3] !== 0) {
-      px[o + 3] = 255;
-      continue;
-    }
-    if (hasT) {
-      px[o] = tr;
-      px[o + 1] = tg;
-      px[o + 2] = tb;
-    } else {
-      hasT = true;
-      tr = px[o];
-      tg = px[o + 1];
-      tb = px[o + 2];
-    }
-  }
-
-  const keys = new Uint32Array(SET_SIZE);
-  const used = new Uint8Array(SET_SIZE);
-  const slotIndex = new Uint8Array(SET_SIZE);
-  const distinct = new Uint32Array(256);
-  let count = 0;
-  let prev = -1;
-  for (let o = 0; o < px.length; o += 4) {
-    const key = ((px[o] << 24) | (px[o + 1] << 16) | (px[o + 2] << 8) | px[o + 3]) >>> 0;
-    if (key === prev) continue;
-    prev = key;
-    let s = Math.imul(key, 0x9e3779b1) >>> 22;
-    while (used[s] === 1 && keys[s] !== key) s = (s + 1) & SET_MASK;
-    if (used[s] === 1) continue;
-    if (count === 256) {
-      const nq = new NeuQuant(speed, 256, px);
-      return {
-        indices: nq.indexPixels(px),
-        palette: nq.colorMapRgb(),
-        transparent: hasT ? nq.indexOf(tr, tg, tb, 0) : null,
-      };
-    }
-    used[s] = 1;
-    keys[s] = key;
-    distinct[count++] = key;
-  }
-
-  const sorted = distinct.subarray(0, count).sort();
-  const palette = new Uint8Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const key = sorted[i];
-    palette[i * 3] = key >>> 24;
-    palette[i * 3 + 1] = (key >>> 16) & 255;
-    palette[i * 3 + 2] = (key >>> 8) & 255;
-    let s = Math.imul(key, 0x9e3779b1) >>> 22;
-    while (keys[s] !== key) s = (s + 1) & SET_MASK;
-    slotIndex[s] = i;
-  }
-
-  const indices = new Uint8Array(n);
-  let transparent: number | null = null;
-  prev = -1;
-  let prevIndex = 0;
-  for (let p = 0, o = 0; p < n; p++, o += 4) {
-    const key = ((px[o] << 24) | (px[o + 1] << 16) | (px[o + 2] << 8) | px[o + 3]) >>> 0;
-    if (key !== prev) {
-      prev = key;
-      let s = Math.imul(key, 0x9e3779b1) >>> 22;
-      while (keys[s] !== key) s = (s + 1) & SET_MASK;
-      prevIndex = slotIndex[s];
-    }
-    indices[p] = prevIndex;
-  }
-  if (hasT) {
-    const key = ((tr << 24) | (tg << 16) | (tb << 8)) >>> 0;
-    let s = Math.imul(key, 0x9e3779b1) >>> 22;
-    while (keys[s] !== key) s = (s + 1) & SET_MASK;
-    transparent = slotIndex[s];
-  }
-  return { indices, palette, transparent };
+export function neuquantQuantizer(rgba: Uint8Array, speed: number): { palette: Uint8Array; indices: Uint8Array } {
+  const nq = new NeuQuant(speed, 256, rgba);
+  return { palette: nq.colorMapRgb(), indices: nq.indexPixels(rgba) };
 }

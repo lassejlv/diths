@@ -1,8 +1,9 @@
 /**
- * animate.rs frame sources and sequencing: procedural loops, decoded animations (the container
- * decoders belong to the codecs port), ping-pong, holds and sprite sheets.
+ * animate.rs frame sources and sequencing: procedural loops, decoded animations (GIF through
+ * codecs/gif.ts; APNG and animated WebP input still to come), ping-pong, holds and sprite sheets.
  */
 
+import { decodeGifFrames } from "../codecs/gif.ts";
 import { notPorted } from "../errors.ts";
 import { generatePattern, type GenerateOptions } from "../generate/index.ts";
 import { f32 } from "../math/f32.ts";
@@ -62,7 +63,8 @@ export type AnimatedContainer = "gif" | "png" | "webp";
 export function decodeContainerFrames(bytes: Uint8Array, container: AnimatedContainer): DecodedFrame[] | null {
   if (container === "png" && !isApng(bytes)) return null;
   if (container === "webp" && !isAnimatedWebp(bytes)) return null;
-  return notPorted(container === "gif" ? "input:gif" : container === "png" ? "input:apng" : "input:webp");
+  if (container === "gif") return decodeGifFrames(bytes).map((f) => ({ image: f.image, delayNumerMs: f.delayMs, delayDenomMs: 1 }));
+  return notPorted(container === "png" ? "input:apng" : "input:webp");
 }
 
 /** Whether PNG bytes carry an acTL chunk before their image data (PngDecoder::is_apng). */

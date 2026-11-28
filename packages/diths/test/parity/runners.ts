@@ -10,7 +10,8 @@ import { encodeApng } from "../../src/core/codecs/apng.ts";
 import { decodeGifFrames } from "../../src/core/codecs/gif.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
 import { compareSource, composeContactSheet, renderCompare, resolveCompare, variantFileName, type CompareOptions } from "../../src/core/compare.ts";
-import { changedMask, diffFromMask, highlightChanges } from "../../src/core/diff.ts";
+import { decodeAnimatedFrames } from "../../src/core/animate/frames.ts";
+import { changedMask, diffFrames, diffFromMask, highlightChanges } from "../../src/core/diff.ts";
 import { loadInflateShape } from "../../src/core/generate/inflate.ts";
 import { inspectImage } from "../../src/core/inspect.ts";
 import { parseArgv, type ParsedArgv } from "./argv.ts";
@@ -356,7 +357,20 @@ async function runDiff(source: Source, c: OracleCase, result: Result): Promise<v
   const { positionals, options } = parseArgv(c.argv);
   const tolerance = (options.tolerance as number | undefined) ?? 0;
   const output = options.output as string | undefined;
-  if (options.frames) notPorted("animate:decode");
+  if (options.frames) {
+    const anim = positionals[0];
+    const frames = decodeAnimatedFrames(await source.read("inputs/" + inPath(anim)), anim, null, null);
+    if (!frames) throw new Mismatch(`${anim} decodes to a single frame`);
+    const d = diffFrames(frames, tolerance, !!options.loop);
+    if (output) {
+      const highlight = highlightChanges(frames[0].image, d.unionMask);
+      await checkEncoded(source, c.outputs[0], "png", encodeImage(highlight, "png", DEFAULT_RECIPE.export), result);
+    }
+    const report = { status: "ok", mode: "frames", dry_run: false, source: anim, frame_count: d.frame_count, width: d.width, height: d.height, tolerance, loop: !!options.loop, unchanged_frames: d.unchanged_frames, changed_pixels_total: d.changed_pixels_total, frames: d.frames, union: d.union, output };
+    same(report, c.report, "report");
+    result.checks.push("report");
+    return;
+  }
   const [a, b] = positionals;
   const [imgA, imgB] = await Promise.all([decodeInput(source, inPath(a)), decodeInput(source, inPath(b))]);
   const mask = changedMask(imgA, imgB, tolerance);
