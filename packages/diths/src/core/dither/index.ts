@@ -8,6 +8,8 @@ import type { Palette } from "../palette/palette.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
 import { diffuseKernel, KERNELS } from "./diffusion.ts";
 import { orderedDither, orderedScreen } from "./ordered.ts";
+import { diffuseOstromoukhov } from "./ostromoukhov.ts";
+import { riemersmaDither } from "./riemersma.ts";
 import { stochasticDither } from "./stochastic.ts";
 import { thresholdDither } from "./threshold.ts";
 
@@ -21,9 +23,11 @@ function runAlgorithm(img: Image, palette: Palette, opts: ResolvedRecipe["dither
   const algorithm = opts.algorithm;
   const kernel = KERNELS[algorithm];
   if (kernel) return diffuseKernel(img, palette, opts, kernel);
+  if (algorithm === "ostromoukhov") return diffuseOstromoukhov(img, palette, opts);
   const screen = orderedScreen(algorithm);
   if (screen) return orderedDither(img, palette, opts, screen);
   if (algorithm === "ign" || algorithm === "random") return stochasticDither(img, palette, opts, algorithm === "ign");
+  if (algorithm === "riemersma") return riemersmaDither(img, palette, opts);
   if (algorithm === "threshold") return thresholdDither(img, palette, opts);
   return notPorted(`dither:${algorithm}`);
 }
