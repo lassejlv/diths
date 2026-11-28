@@ -7,6 +7,7 @@
 import { notPorted } from "../errors.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
 import { encodeBmp } from "./bmp.ts";
+import { decodeGif, encodeGifStill } from "./gif.ts";
 import { encodeJpeg } from "./jpeg.ts";
 import { decodeJpeg } from "./jpeg-decode.ts";
 import { renderKitty } from "./kitty.ts";
@@ -76,6 +77,8 @@ export function encodeImage(img: Image, format: OutputFormatId, options: ExportO
       return encodeBmp(img);
     case "jpeg":
       return encodeJpeg(img, options.optimize);
+    case "gif":
+      return encodeGifStill(img) ?? notPorted("format:gif:neuquant");
     case "webp":
       return encodeWebp(img);
     case "tiff":
@@ -116,6 +119,8 @@ export function decodeImage(bytes: Uint8Array): Image {
       return decodePng(bytes);
     case "jpeg":
       return decodeJpeg(bytes);
+    case "gif":
+      return decodeGif(bytes);
     case null:
       return notPorted("input:unknown");
     default:
