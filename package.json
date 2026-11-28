@@ -1,21 +1,68 @@
 {
-  "name": "diths-workspace",
-  "private": true,
-  "type": "module",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
+  "name": "diths",
+  "version": "0.8.1",
+  "description": "Deterministic dithering for browsers, Node, Bun, Deno and Workers: a pure-TypeScript engine behind one typed call.",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://github.com/lassejlv/diths#readme",
+  "bugs": "https://github.com/lassejlv/diths/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lassejlv/diths.git"
+  },
+  "keywords": [
+    "dither",
+    "dithering",
+    "image",
+    "palette",
+    "pixel-art",
+    "1-bit"
   ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "llms.txt",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "engines": {
+    "node": ">=20.16"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
-    "check": "vp check",
-    "playground": "vp -C apps/playground dev"
+    "gen": "node scripts/gen.mjs",
+    "build": "tsdown",
+    "check:version": "node scripts/version.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src test scripts",
+    "test": "vitest run test",
+    "test:bun": "bun test",
+    "test:deno": "deno run --no-lock --allow-read --allow-write --allow-env test/deno.ts",
+    "test:workers": "node test/workers.mjs",
+    "test:cdn": "node test/cdn.mjs",
+    "parity": "node test/parity/run.ts --decode --encode --refs",
+    "prepublishOnly": "node scripts/version.mjs && npm run build"
   },
   "devDependencies": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
-    "vite-plus": "1.8.0"
-  },
-  "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
-    "vitest": "5.1.1"
+    "@types/node": "^26.6.11",
+    "miniflare": "^4.20260730.0",
+    "oxlint": "^1.95.0",
+    "playwright": "^1.65.1",
+    "tsdown": "^0.23.7",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

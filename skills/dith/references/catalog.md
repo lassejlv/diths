@@ -1,10 +1,10 @@
-# Dith catalog
+# diths catalog
 
-This is a snapshot of the catalogs built into the release. For the authoritative live list, run `dith list <kind> --json` or `dith preset list --json`. `dith list presets` also includes saved local presets visible from the current directory.
+This is a snapshot of the catalogs built into the library. For the authoritative live list, call `await presets()`, `await palettes()`, `await algorithms()`, or `await generators()`; the TypeScript types `Preset`, `Palette`, `Algorithm`, and `Generator` are the same lists as string unions.
 
 ## Presets
 
-Pass a preset with `--preset <id>` (or `-P`). Any explicit flag overrides the matching preset field. To see the full resolved recipe of a preset, run `dith preset show <id> --json`. On procedural sources (`generate`, `animate <pattern>`, `--pattern`), the preset's auto-levels, contrast, and sharpen are skipped unless passed explicitly.
+Pass a preset as `{ preset: "<id>" }` or as a bare name: `dither(input, "manga")`. Any explicit option overrides the matching preset field. To see a preset's full resolved recipe, use `await recipe({ preset: "manga" })`. In `generate()`, the preset's auto-levels, contrast, and sharpen are skipped unless passed explicitly.
 
 | id | Algorithm | Palette | Look |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ Pass a preset with `--preset <id>` (or `-P`). Any explicit flag overrides the ma
 | `editorial-print` | ostromoukhov | newsprint | Silky monochrome on archival newsprint |
 | `film-stipple` | blue-noise | ink-cream | Artifact-free stipple in India ink and cream |
 | `halftone-zine` | halftone | newsprint | Bold 45° clustered-dot halftone |
-| `manga` | halftone | bw | Manga screentone: solid black outlines and shadows (`--ink-lines 0.5`, `--ink-below 0.22`), fine halftone mid-tones, clean white highlights (`--paper-above 0.92`) |
+| `manga` | halftone | bw | Manga screentone: solid black outlines and shadows (`inkLines: 0.5`, `inkBelow: 0.22`), fine halftone mid-tones, clean white highlights (`paperAbove: 0.92`) |
 | `risograph` | stucki | risograph-blue | Soy cobalt blue on cream stock |
 | `risograph-red` | stucki | risograph-red | High-impact red on warm uncoated stock |
 | `risograph-duo` | floyd-steinberg | risograph-duo | Cobalt and fluorescent pink two-drum overprint |
@@ -27,11 +27,12 @@ Pass a preset with `--preset <id>` (or `-P`). Any explicit flag overrides the ma
 
 ## Palettes
 
-Pass a palette with `--palette <id>` (or `-p`). There are other ways to supply colors:
-- `--colors "#a,#b,..."` for exact hex colors
-- `--palette-file <path>` for a `.hex`/`.txt` file (one hex per line), a `.gpl` (GIMP) file, or a `.json` file
-- `--auto-palette N` to extract N colors (2–64) from the image
-- `grayN` for any N from 2 to 64, e.g. `gray3` or `gray12`
+Pass a palette as `{ palette: "<id>" }`. There are other ways to supply colors:
+- `colors: ["#a", "#b", ...]` (or a comma-separated string) for exact hex colors
+- `autoPalette: N` to extract N colors (2–64) from the image
+- `palette: "grayN"` for any N from 2 to 64, e.g. `"gray3"` or `"gray12"`
+
+Precedence is `colors`, then `autoPalette`, then `palette`.
 
 | id | Colors | Category | Character |
 | --- | --- | --- | --- |
@@ -66,16 +67,16 @@ Pass a palette with `--palette <id>` (or `-p`). There are other ways to supply c
 
 Palette tips:
 - Two colors make the strongest dithered texture. With more colors, the result moves toward posterized color and the dither texture becomes subtler.
-- Order does not matter. Dith matches every pixel to the nearest palette color in Oklab.
+- Order does not matter. diths matches every pixel to the nearest palette color in Oklab.
 - For "brand color on paper", use a dark ink, a mid accent, and a light paper tone (3 colors). If there are only two, make sure their lightness differs enough.
 
 ## Algorithms
 
-Pass an algorithm with `--algorithm <id>` (or `-a`).
+Pass an algorithm as `{ algorithm: "<id>" }`.
 
 ### Error diffusion
 
-Error diffusion gives organic, detailed results. Serpentine scanning is on by default. In animation, any change spreads to neighbouring pixels (`temporally_stable: false`), so moving content makes static areas shimmer and GIFs grow. Atkinson is the least affected.
+Error diffusion gives organic, detailed results. Serpentine scanning is on by default (`serpentine: false` turns it off). Each pixel's error passes to its neighbours, so a small change in the source can change the dots below and to the right of it (`temporally_stable: false` in `algorithms()`).
 
 | id | Best for |
 | --- | --- |
@@ -83,7 +84,7 @@ Error diffusion gives organic, detailed results. Serpentine scanning is on by de
 | `atkinson` | 1-bit editorial and portraits, the Mac look; high contrast with airy highlights |
 | `jarvis-judice-ninke` | Smooth photographic gradations |
 | `stucki` | Sharp editorial and Risograph posters |
-| `burkes` | Clean illustrations, fast batches |
+| `burkes` | Clean illustrations, fast renders |
 | `sierra` | Natural photos with smooth shadows |
 | `sierra-two-row` | Portraits and UI graphics |
 | `sierra-lite` | Light vintage stipple, small icons |
@@ -91,12 +92,12 @@ Error diffusion gives organic, detailed results. Serpentine scanning is on by de
 
 ### Ordered screens
 
-Ordered screens give a regular, graphic texture and respond to `--pattern-scale`. Each pixel depends only on itself (`temporally_stable: true`), so with `--temporal locked` static areas never flicker and GIFs stay small.
+Ordered screens give a regular, graphic texture and respond to `patternScale`. Each pixel's output depends only on that pixel, not on its neighbours (`temporally_stable: true` in `algorithms()`).
 
 | id | Best for |
 | --- | --- |
 | `bayer2` | Chunky bold retro icons |
-| `bayer4` | Game Boy and pixel art, web textures, animation-stable dithers |
+| `bayer4` | Game Boy and pixel art, web textures |
 | `bayer8` | Smooth retro displays, CRT and cyberpunk |
 | `bayer16` | Subtle ordered ramps and backgrounds |
 | `halftone` | Newspaper, comic, zine, and pop-art prints |
@@ -108,11 +109,11 @@ Ordered screens give a regular, graphic texture and respond to `--pattern-scale`
 
 ### Stochastic
 
-Stochastic algorithms are noise-based and grid-free. They respond to `--seed`. `blue-noise`, `ign`, and `random` are per-pixel thresholds, so they are stable in locked animation. `riemersma` is error diffusion along a curve and is not.
+Stochastic algorithms are noise-based and grid-free. They respond to `seed`. `blue-noise`, `ign`, and `random` are per-pixel thresholds; `riemersma` is error diffusion along a curve.
 
 | id | Best for |
 | --- | --- |
-| `blue-noise` | Filmic stipple, modern hero art; artifact-free and animation-friendly |
+| `blue-noise` | Filmic stipple, modern hero art; artifact-free |
 | `ign` | Clean modern digital grain without tiling |
 | `riemersma` | Painterly Hilbert-curve stipple with no directional bias |
 | `random` | Gritty photocopy and punk zine textures |
@@ -125,25 +126,25 @@ Stochastic algorithms are noise-based and grid-free. They respond to `--seed`. `
 
 ## Generators
 
-Generators are procedural sources for `generate`, `animate`, `compare --pattern`, and `preview --pattern`. Shape them with:
-- `--canvas-width` and `--canvas-height` (defaults: 640×480 for `generate`, 480×360 for `animate`)
-- `--angle` in degrees (default 135)
-- `--frequency` (default 1.0)
-- `--stops "#a,#b,..."`: source colors, interpolated in Oklab, before the dither palette is applied
+Generators are procedural sources for `generate(kind, options)`, with no input image. Shape them with:
+- `canvasWidth` and `canvasHeight` (defaults 640×480)
+- `angle` in degrees (default 135)
+- `frequency` (default 1)
+- `stops`: source colors as an array of hex strings or a comma-separated string, interpolated in Oklab, before the dither palette is applied
 
-| id | Use for | When animated |
-| --- | --- | --- |
-| `linear-gradient` | Hero backgrounds, banners, cards, tonal smoothness tests | Gradient direction rotates 360° per loop |
-| `radial-gradient` | Spotlight backdrops, glowing orbs, covers | Glow center orbits a small circle while its radius pulses |
-| `mesh` | Modern SaaS/AI hero visuals, album art, abstract posters | Color anchors orbit small circles, so colors drift and blend |
-| `sphere` | A shaded 3D orb that shows off Atkinson, halftone, and Risograph looks | Sphere stays still; the light orbits 360°, moving the highlight |
-| `waves` | Editorial dividers, kinetic posters, woodcut and scanline looks | Ribbons flow one wavelength per loop |
-| `noise` | fBm clouds, paper and mist textures | Clouds drift along a circle and billow |
-| `rings` | Hypnotic zine covers, optical posters | Rings ripple outward |
-| `plasma` | Retro demos, synthwave, palette cycling | Field cycles through its period |
-| `checkerboard` | Architectural graphics, retro UI tiles | Grid scrolls diagonally while the vignette light orbits |
-| `inflate` | Your own `--shape` SVG/PNG puffed up and lit: mascots, characters, icons, logos | Shape stays still; the light orbits like `sphere` (`--cycles 0` keeps it still) |
+| id | Use for |
+| --- | --- |
+| `linear-gradient` | Hero backgrounds, banners, cards, tonal smoothness tests |
+| `radial-gradient` | Spotlight backdrops, glowing orbs, covers |
+| `mesh` | Modern SaaS/AI hero visuals, album art, abstract posters |
+| `sphere` | A shaded 3D orb that shows off Atkinson, halftone, and Risograph looks |
+| `waves` | Editorial dividers, kinetic posters, woodcut and scanline looks |
+| `noise` | fBm clouds, paper and mist textures |
+| `rings` | Hypnotic zine covers, optical posters |
+| `plasma` | Retro demos, synthwave |
+| `checkerboard` | Architectural graphics, retro UI tiles |
+| `inflate` | A puffed-up, lit disc (a soft 3D button or badge); `depth`, `specular`, `rim`, `ambient`, `blend`, and `groundShadow` shape the surface |
 
-`--motion-amplitude` scales the motion (0 = still, 2 = dramatic). For rings, plasma, and checkerboard it sets the whole number of cycles per loop. `--cycles` repeats the whole motion several times per loop. `dith list generators --json` has the exact `motion` text.
+`phase` (in [0, 1)) picks a different still of the same pattern, and `motionAmplitude` scales how far the pattern moves with it (0 is still, 2 is dramatic). `await generators()` has the exact `motion` text for each.
 
-`--stops` sets the colors of the source image. The dither palette (`--palette`, `--colors`, or the preset's palette) decides the final ink colors. To get the stops' hues in the output, pass the same hexes to `--colors`, or use `--auto-palette`.
+`stops` sets the colors of the source image. The dither palette (`palette`, `colors`, or the preset's palette) decides the final ink colors. To get the stops' hues in the output, pass the same hexes to `colors`, or use `autoPalette`.

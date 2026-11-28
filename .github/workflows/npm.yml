@@ -35,9 +35,8 @@ jobs:
         with:
           node-version: 24
 
-      - name: Version matches the Rust workspace and the tag
+      - name: Version matches package.json, src/version.ts and the tag
         id: version
-        working-directory: packages/diths
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
@@ -65,18 +64,12 @@ jobs:
       contents: read
       # OIDC for npm trusted publishing and the provenance attestation.
       id-token: write
-    defaults:
-      run:
-        working-directory: packages/diths
     # No dependency caches here: a release build starts clean, so a poisoned cache cannot reach npm.
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
 
       - name: Install Node
         uses: actions/setup-node@v7
@@ -100,12 +93,7 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Build the dith CLI (reference output and capabilities)
-        working-directory: .
-        run: cargo build --release --locked -p dith-cli
-
-      - name: Install dependencies (workspace root)
-        working-directory: .
+      - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Generated types and option tables are current
@@ -114,11 +102,11 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Lint
+        run: bun run lint
+
       - name: Build with tsdown
         run: bun run build
-
-      - name: CLI reference fixtures
-        run: bun run fixtures
 
       - name: Test (Node)
         run: bun run test
@@ -135,14 +123,8 @@ jobs:
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
 
-      - name: Test (headless Chromium, through Vite)
-        run: bun run test:browser
-
       - name: Test (headless Chromium, no bundler)
         run: bun run test:cdn
-
-      - name: Test (headless Chromium, Vite 5 to 8 dev and build)
-        run: bun run test:vite
 
       - name: Publish to npm
         env:
