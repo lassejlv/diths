@@ -7,6 +7,7 @@
 
 import { ALGORITHMS, DEFAULT_RECIPE, DithError, GENERATORS, listPresets, NOT_PORTED, notPorted, OUTPUT_FORMATS, Palette, PALETTE_CATALOG, PARAMETER_RANGES, planDimensions, presetSummaryRecord, RECIPE_FLOATS, recipeToJson, resolvePalette, renderGenerate, resolveGenerate, resolveRecipe, resolveRecipeOptions, runPipeline, toJson, type GenerateCommandOptions, type Image, type PipelineAssets, type PipelineOutput, type RecipeOptions, type ResolvedRecipe } from "../../src/core/index.ts";
 import { encodeApng } from "../../src/core/codecs/apng.ts";
+import { decodeGifFrames } from "../../src/core/codecs/gif.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
 import { parseArgv, type ParsedArgv } from "./argv.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
@@ -203,8 +204,20 @@ async function checkRender(source: Source, c: OracleCase, recipe: ResolvedRecipe
 }
 
 async function runDecode(source: Source, c: OracleCase, result: Result): Promise<void> {
+  const expected = c.outputs[0].image!;
+  if (c.outputs[0].format === "gif") {
+    // The oracle decoded GIF fixtures with image's into_frames: every frame, composited.
+    const frames = decodeGifFrames(await source.read("inputs/" + c.inputs[0]));
+    const data = new Uint8Array(frames.reduce((n, f) => n + f.image.data.length, 0));
+    frames.forEach((f, i) => data.set(f.image.data, i * f.image.data.length));
+    const diff = await comparePixels(source, expected, frames[0].image.width, frames[0].image.height, data);
+    if (diff) throw new Mismatch(diff);
+    if (expected.frames > 1) same(frames.map((f) => f.delayMs), expected.delays_ms, "delays_ms");
+    result.checks.push("decode");
+    return;
+  }
   const img = await decodeInput(source, c.inputs[0]);
-  const diff = await comparePixels(source, c.outputs[0].image!, img.width, img.height, img.data);
+  const diff = await comparePixels(source, expected, img.width, img.height, img.data);
   if (diff) throw new Mismatch(diff);
   result.checks.push("decode");
 }
