@@ -5,8 +5,9 @@
 
 import { toHex } from "./color.ts";
 import { ditherImage } from "./dither/index.ts";
-import { notPorted, validation } from "./errors.ts";
+import { DithError, notPorted, validation } from "./errors.ts";
 import { displayF32, f32 } from "./math/f32.ts";
+import { extractAdaptivePalette } from "./palette/adaptive.ts";
 import { Palette } from "./palette/palette.ts";
 import { finalizeImage, prepare } from "./preprocess/index.ts";
 import type { ColorUsage, Image, ResolvedRecipe } from "./types.ts";
@@ -19,6 +20,12 @@ export interface PipelineOutput {
   workingWidth: number;
   workingHeight: number;
   histogram: ColorUsage[];
+}
+
+/** Files a recipe names, read by the caller (the core never touches the file system). */
+export interface PipelineAssets {
+  /** Text of the palette file a `{ mode: "file" }` recipe names: UTF-8, keeping any BOM. */
+  paletteFile?: string;
 }
 
 const C = { s: f32(1.5), b: f32(0.5), g0: f32(0.1) };
@@ -48,8 +55,8 @@ export function validateRecipe(recipe: ResolvedRecipe): void {
   }
 }
 
-/** DitherRecipe::resolve_palette. */
-export function resolvePalette(recipe: ResolvedRecipe): Palette {
+/** DitherRecipe::resolve_palette for the prepared image `img` (adaptive palettes are extracted from it). */
+export function resolvePalette(recipe: ResolvedRecipe, img?: Image, assets?: PipelineAssets): Palette {
   const spec = recipe.palette;
   switch (spec.mode) {
     case "builtin":
@@ -57,16 +64,21 @@ export function resolvePalette(recipe: ResolvedRecipe): Palette {
     case "colors":
       return new Palette("custom", "Custom hex color palette", spec.value);
     case "file":
-      return notPorted("palette:file");
+      if (assets?.paletteFile == null) {
+        throw new DithError("PALETTE_IO_ERROR", `failed to read palette file '${spec.value}': its contents were not passed to the pipeline`, "Supported palette files are .hex/.txt (hex colors), .gpl (GIMP Palette), and .json (array of hex strings).");
+      }
+      return Palette.fromFileText(assets.paletteFile, spec.value);
     case "adaptive":
-      return notPorted("adaptive");
+      if (!img) throw new TypeError("resolvePalette: an adaptive palette needs the prepared image");
+      return extractAdaptivePalette(img, spec.value, recipe.dither.seed);
   }
 }
 
-export function runPipeline(src: Image, recipe: ResolvedRecipe): PipelineOutput {
+/** recipe.rs run_pipeline. `assets` carries the files the recipe names (a palette file's text). */
+export function runPipeline(src: Image, recipe: ResolvedRecipe, assets?: PipelineAssets): PipelineOutput {
   validateRecipe(recipe);
   const prepared = prepare(src, recipe.preprocess);
-  const palette = resolvePalette(recipe);
+  const palette = resolvePalette(recipe, prepared.working, assets);
   const dithered = ditherImage(prepared.working, palette, recipe.dither);
   const image = finalizeImage(dithered, prepared, recipe.preprocess);
   if (recipe.overlay != null) notPorted("overlay");

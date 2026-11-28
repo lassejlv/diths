@@ -14,7 +14,8 @@ import { type Matcher, ScanMatcher } from "./nearest.ts";
 
 const BUILTIN_IDS = [...BUILTIN_PALETTES.map((p) => p.id), "gray4", "gray8", "gray16", "rgb332", "web216"];
 
-function tooFew(count: number): DithError {
+/** PaletteError::TooFewColors. */
+export function tooFewColors(count: number): DithError {
   return new DithError("PALETTE_TOO_FEW_COLORS", `palette must contain at least 2 colors (got ${count})`, "Provide at least 2 distinct colors.");
 }
 
@@ -34,7 +35,7 @@ export class Palette {
   readonly #matchers: (Matcher | undefined)[] = [undefined, undefined, undefined];
 
   constructor(name: string, description: string, colors: readonly Rgb[]) {
-    if (colors.length < 2) throw tooFew(colors.length);
+    if (colors.length < 2) throw tooFewColors(colors.length);
     const n = colors.length;
     this.name = name;
     this.description = description;
@@ -139,9 +140,36 @@ export class Palette {
     return new Palette("custom", "Custom hex color palette", spec.split(/[,;\s]/).filter(Boolean).map(parseHex));
   }
 
+  /**
+   * Palette::from_file on a file the caller has read: `text` is its contents (UTF-8, keeping any
+   * BOM, as fs::read_to_string reads it) and `path` the path it came from, which names the palette
+   * (its stem), picks the format (`.json`, `.gpl` or a "GIMP Palette" header, else hex lines) and
+   * appears in errors. The core never reads the file system.
+   */
+  static fromFileText(text: string, path: string): Palette {
+    const [stem, ext] = stemAndExtension(path);
+    let colors: Rgb[];
+    if (ext === "json") {
+      colors = parseJsonPalette(text, path);
+    } else if (ext === "gpl" || text.startsWith("GIMP Palette")) {
+      colors = parseGplPalette(text, path);
+    } else {
+      colors = [];
+      for (const line of text.split("\n")) {
+        const cut = line.indexOf("//");
+        const body = rustTrim(cut < 0 ? line : line.slice(0, cut));
+        if (body === "" || body.startsWith(";")) continue;
+        for (const token of body.split(COMMA_OR_WHITESPACE)) {
+          if (token !== "") colors.push(parsePaletteColor(token));
+        }
+      }
+    }
+    return new Palette(stem ?? "file-palette", `Loaded from ${path}`, colors);
+  }
+
   /** Palette::grayscale: `levels` evenly spaced grays. */
   static grayscale(levels: number): Palette {
-    if (levels < 2) throw tooFew(levels);
+    if (levels < 2) throw tooFewColors(levels);
     const colors: Rgb[] = [];
     for (let i = 0; i < levels; i++) {
       const v = asU8(f32(f32(f32(i / (levels - 1)) * 255) + 0.5));
@@ -194,4 +222,103 @@ function channelSpread(entries: Float32Array, count: number): Float32Array {
     out[ch] = Math.min(Math.max(gaps[gaps.length >> 1], f32(cubeStep * C_065)), range);
   }
   return out;
+}
+
+/** Rust's char::is_whitespace (Unicode White_Space), which differs from JS `\s` (U+0085, U+FEFF). */
+const RUST_WHITESPACE = "\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const TRIM = new RegExp(`^[${RUST_WHITESPACE}]+|[${RUST_WHITESPACE}]+$`, "g");
+const WHITESPACE = new RegExp(`[${RUST_WHITESPACE}]`);
+const COMMA_OR_WHITESPACE = new RegExp(`[,${RUST_WHITESPACE}]`);
+const PALETTE_FILE_HINT = "Supported palette files are .hex/.txt (hex colors), .gpl (GIMP Palette), and .json (array of hex strings).";
+
+/** str::trim. */
+function rustTrim(s: string): string {
+  return s.replace(TRIM, "");
+}
+
+/** PaletteError::ParseFile. */
+function parseFileError(path: string, reason: string): DithError {
+  return new DithError("PALETTE_PARSE_ERROR", `could not parse palette file '${path}': ${reason}`, PALETTE_FILE_HINT);
+}
+
+/**
+ * `str::parse::<Rgb>`: parseHex trims like JS, which also strips U+FEFF (a BOM) and keeps U+0085,
+ * so trim like Rust first and reject a BOM left at either end the way Rust does.
+ */
+function parseRgb(s: string): Rgb {
+  const trimmed = rustTrim(s);
+  if (trimmed.startsWith("\uFEFF") || trimmed.endsWith("\uFEFF")) {
+    throw new DithError("INVALID_HEX_COLOR", `invalid hex color '${trimmed}': expected #RGB, #RRGGBB, or #RRGGBBAA`, "Use hex format like #111111, #f5efe6, or shorthand #000.");
+  }
+  return parseHex(trimmed);
+}
+
+/** `str::parse::<Rgb>` behind `?` into PaletteError::InvalidColor. */
+function parsePaletteColor(token: string): Rgb {
+  try {
+    return parseRgb(token);
+  } catch (err) {
+    if (!(err instanceof DithError)) throw err;
+    throw new DithError(err.code, `failed to parse palette color: ${err.message}`, err.suggestion);
+  }
+}
+
+/** Path::file_stem and Path::extension (ASCII-lowercased) of a '/'-separated path. */
+function stemAndExtension(path: string): [string | undefined, string] {
+  const parts = path.split("/").filter((p) => p !== "" && p !== ".");
+  const name = parts[parts.length - 1];
+  if (name === undefined || name === "..") return [undefined, ""];
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return [name, ""];
+  return [name.slice(0, dot), name.slice(dot + 1).replace(/[A-Z]/g, (c) => c.toLowerCase())];
+}
+
+/** palette.rs parse_json_palette: a JSON array of hex strings or `{ "colors": [...] }` (serde untagged). */
+function parseJsonPalette(raw: string, path: string): Rgb[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch (err) {
+    throw parseFileError(path, `invalid JSON palette: ${(err as Error).message}`);
+  }
+  const hexes = stringList(value) ?? (value !== null && typeof value === "object" && !Array.isArray(value) ? stringList((value as { colors?: unknown }).colors) : undefined);
+  if (!hexes) throw parseFileError(path, "invalid JSON palette: data did not match any variant of untagged enum JsonPaletteFile");
+  return hexes.map((hex) => {
+    try {
+      return parseRgb(hex);
+    } catch (err) {
+      throw err instanceof DithError ? parseFileError(path, err.message) : err;
+    }
+  });
+}
+
+function stringList(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : undefined;
+}
+
+/** Rust's `u8::from_str`: an optional '+', decimal digits, at most 255; -1 when invalid. */
+function parseU8(s: string): number {
+  if (!/^\+?[0-9]+$/.test(s)) return -1;
+  const v = Number(s);
+  return v <= 255 ? v : -1;
+}
+
+/** palette.rs parse_gpl_palette: "R G B [name]" rows, skipping comments and the header lines. */
+function parseGplPalette(raw: string, path: string): Rgb[] {
+  const colors: Rgb[] = [];
+  for (const line of raw.split("\n")) {
+    const trimmed = rustTrim(line);
+    if (trimmed === "" || trimmed.startsWith("#") || trimmed.startsWith("GIMP") || trimmed.startsWith("Name:") || trimmed.startsWith("Columns:")) continue;
+    const parts = trimmed.split(WHITESPACE).filter((p) => p !== "");
+    if (parts.length < 3) continue;
+    const r = parseU8(parts[0]);
+    if (r < 0) throw parseFileError(path, `invalid red channel '${parts[0]}'`);
+    const g = parseU8(parts[1]);
+    if (g < 0) throw parseFileError(path, `invalid green channel '${parts[1]}'`);
+    const b = parseU8(parts[2]);
+    if (b < 0) throw parseFileError(path, `invalid blue channel '${parts[2]}'`);
+    colors.push({ r, g, b });
+  }
+  if (colors.length < 2) throw parseFileError(path, "fewer than 2 RGB entries found in GPL file");
+  return colors;
 }
