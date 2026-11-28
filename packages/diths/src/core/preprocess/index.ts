@@ -1,12 +1,13 @@
 /**
- * Port of crates/dith-core/src/preprocess.rs. Phase 0 ports the size planning and the identity path
- * (no resize, filters or tone changes) plus the post-dither alpha modes; every other step throws
- * notPorted for thread (a).
+ * Port of crates/dith-core/src/preprocess.rs: size planning, resize (contain, cover, stretch),
+ * the pixel-size downscale and upscale, and the post-dither alpha modes. Filters and tone changes
+ * still throw notPorted.
  */
 
 import { notPorted } from "../errors.ts";
 import { asU32, f32, round } from "../math/f32.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
+import { crop, resizeLanczos3, resizeNearest } from "./resample.ts";
 
 export type PreprocessOptions = ResolvedRecipe["preprocess"];
 
@@ -64,15 +65,28 @@ export function planDimensions(srcW: number, srcH: number, opts: PreprocessOptio
 /** preprocess.rs prepare: resize, pixel-size downscale, flatten, blur, sharpen, levels, tone. */
 export function prepare(src: Image, opts: PreprocessOptions): PreparedImage {
   const [finalWidth, finalHeight] = planDimensions(src.width, src.height, opts);
-  if (finalWidth !== src.width || finalHeight !== src.height) notPorted("resize");
-  if (Math.max(opts.pixel_size, 1) > 1) notPorted("resize:pixel-size");
+  let img = src;
+  if (finalWidth !== src.width || finalHeight !== src.height) {
+    img = opts.width != null && opts.height != null && opts.fit === "cover" ? resizeCover(src, finalWidth, finalHeight) : resizeLanczos3(src, finalWidth, finalHeight);
+  }
+  const ps = Math.max(opts.pixel_size, 1);
+  if (ps > 1) img = resizeLanczos3(img, Math.max(Math.floor(finalWidth / ps), 1), Math.max(Math.floor(finalHeight / ps), 1));
   if (opts.alpha_mode === "flatten") notPorted("alpha:flatten");
   if (opts.blur > C_001) notPorted("blur");
   if (opts.sharpen > C_001) notPorted("blur:sharpen");
   if (opts.auto_levels) notPorted("tone:auto-levels");
   const tonal = Math.abs(opts.brightness) > C_1E4 || Math.abs(opts.contrast) > C_1E4 || Math.abs(f32(opts.gamma - 1)) > C_1E4 || Math.abs(f32(opts.saturation - 1)) > C_1E4 || opts.grayscale || opts.invert;
   if (tonal) notPorted("tone");
-  return { working: src, finalWidth, finalHeight };
+  return { working: img, finalWidth, finalHeight };
+}
+
+/** preprocess.rs resize_cover: scale to cover the target, then crop its centre. */
+function resizeCover(src: Image, targetW: number, targetH: number): Image {
+  const ratio = Math.max(f32(targetW / src.width), f32(targetH / src.height));
+  const scaledW = asU32(Math.max(Math.ceil(f32(src.width * ratio)), targetW));
+  const scaledH = asU32(Math.max(Math.ceil(f32(src.height * ratio)), targetH));
+  const scaled = resizeLanczos3(src, scaledW, scaledH);
+  return crop(scaled, (scaledW - targetW) >>> 1, (scaledH - targetH) >>> 1, targetW, targetH);
 }
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -92,6 +106,6 @@ export function finalizeImage(dithered: Image, prepared: PreparedImage, opts: Pr
       }
     }
   }
-  if (dithered.width !== prepared.finalWidth || dithered.height !== prepared.finalHeight) notPorted("resize:pixel-size");
+  if (dithered.width !== prepared.finalWidth || dithered.height !== prepared.finalHeight) return resizeNearest(dithered, prepared.finalWidth, prepared.finalHeight);
   return dithered;
 }
