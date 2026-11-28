@@ -1,6 +1,6 @@
 {
   "name": "diths",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Deterministic dithering for browsers, Node, Bun, Deno and Workers: the dith engine in WebAssembly behind one typed call.",
   "license": "MIT OR Apache-2.0",
   "homepage": "https://github.com/lassejlv/diths/tree/main/packages/diths#readme",

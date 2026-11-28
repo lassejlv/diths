@@ -271,7 +271,7 @@ dependencies = [
 
 [[package]]
 name = "dith-cli"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -286,7 +286,7 @@ dependencies = [
 
 [[package]]
 name = "dith-core"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "dith-wasm"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "dith-core",
  "js-sys",
