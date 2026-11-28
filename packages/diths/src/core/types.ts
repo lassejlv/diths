@@ -84,5 +84,12 @@ export interface ResolvedRecipe {
     optimize: boolean;
   };
   /** Ink overlays (absent when off). Owned by thread (c). */
-  overlay?: unknown;
+  overlay?: OverlayOptions;
+}
+
+/** Ink overlay layers and how they are inked (overlay.rs OverlayOptions). Layers are file paths in a recipe; the host loads them. */
+export interface OverlayOptions {
+  layers: string[];
+  color: Rgb | null;
+  alpha: "threshold" | "dither";
 }
