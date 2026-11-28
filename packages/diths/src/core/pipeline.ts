@@ -96,32 +96,77 @@ export function runPipeline(src: Image, recipe: ResolvedRecipe, assets?: Pipelin
   };
 }
 
+const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+/** Open-addressing table from key (> 0) to count, linear probing. */
+interface CountTable {
+  keys: Int32Array;
+  counts: Float64Array;
+  used: number;
+}
+
+function slotOf(table: CountTable, key: number): number {
+  const mask = table.keys.length - 1;
+  let slot = Math.imul(key, 0x9e3779b1) >>> 0;
+  for (;;) {
+    slot &= mask;
+    const k = table.keys[slot];
+    if (k === key || k === 0) return slot;
+    slot++;
+  }
+}
+
+/** Insert `key` with `count`, doubling the table when it gets half full; returns the new table. */
+function insertKey(table: CountTable, key: number, count: number): CountTable {
+  const slot = slotOf(table, key);
+  table.keys[slot] = key;
+  table.counts[slot] = count;
+  if (++table.used * 2 <= table.keys.length) return table;
+  let grown: CountTable = { keys: new Int32Array(table.keys.length * 2), counts: new Float64Array(table.keys.length * 2), used: 0 };
+  for (let i = 0; i < table.keys.length; i++) if (table.keys[i] !== 0) grown = insertKey(grown, table.keys[i], table.counts[i]);
+  return grown;
+}
+
 /** output.rs color_histogram: opaque-pixel counts per colour, most used first, ties by hex. */
 export function colorHistogram(img: Image): ColorUsage[] {
-  const counts = new Map<number, number>();
   const px = img.data;
-  let runKey = 0;
-  let run = 0;
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] === 0) continue;
-    const key = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
-    if (key === runKey) {
-      run++;
+  // Keys are a pixel's bytes r | g << 8 | b << 16, plus one; the last key's slot is remembered.
+  let table: CountTable = { keys: new Int32Array(512), counts: new Float64Array(512), used: 0 };
+  let lastKey = 0;
+  let lastSlot = 0;
+  const aligned = LITTLE_ENDIAN && px.byteOffset % 4 === 0;
+  const words = aligned ? new Uint32Array(px.buffer, px.byteOffset, px.length >> 2) : null;
+  for (let i = 0, n = px.length >> 2; i < n; i++) {
+    let key: number;
+    if (words !== null) {
+      const v = words[i];
+      if (v < 0x1000000) continue;
+      key = (v & 0xffffff) + 1;
     } else {
-      if (run > 0) counts.set(runKey, (counts.get(runKey) ?? 0) + run);
-      runKey = key;
-      run = 1;
+      const o = i * 4;
+      if (px[o + 3] === 0) continue;
+      key = (px[o] | (px[o + 1] << 8) | (px[o + 2] << 16)) + 1;
     }
+    if (key !== lastKey) {
+      lastSlot = slotOf(table, key);
+      if (table.keys[lastSlot] === 0) {
+        table = insertKey(table, key, 0);
+        lastSlot = slotOf(table, key);
+      }
+      lastKey = key;
+    }
+    table.counts[lastSlot]++;
   }
-  if (run > 0) counts.set(runKey, (counts.get(runKey) ?? 0) + run);
   let total = 0;
-  for (const n of counts.values()) total += n;
+  for (let i = 0; i < table.keys.length; i++) total += table.counts[i];
   const denom = Math.max(total, 1);
-  const rows = [...counts].map(([key, pixels]) => ({
-    hex: toHex({ r: key >>> 16, g: (key >>> 8) & 255, b: key & 255 }),
-    pixels,
-    percent: Math.round((pixels / denom) * 10000) / 100,
-  }));
+  const rows: ColorUsage[] = [];
+  for (let i = 0; i < table.keys.length; i++) {
+    const key = table.keys[i] - 1;
+    if (key < 0) continue;
+    const pixels = table.counts[i];
+    rows.push({ hex: toHex({ r: key & 255, g: (key >>> 8) & 255, b: key >>> 16 }), pixels, percent: Math.round((pixels / denom) * 10000) / 100 });
+  }
   rows.sort((a, b) => b.pixels - a.pixels || (a.hex < b.hex ? -1 : a.hex > b.hex ? 1 : 0));
   return rows;
 }

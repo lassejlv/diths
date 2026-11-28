@@ -188,16 +188,21 @@ export function hypot(x: number, y: number): number {
 }
 
 const MIN_POSITIVE = 2.2250738585072014e-308;
-const CBRT_MAGIC = 0x2a9f7893782da1cen;
+/** 0x2A9F_7893_782D_A1CE in u32 halves. */
+const CBRT_MAGIC_HI = 0x2a9f7893;
+const CBRT_MAGIC_LO = 0x782da1ce;
 
 /** Cube root in f64 (Rust: bit-trick seed, four Newton steps). */
 export function cbrt(x: number): number {
   if (x === 0 || !Number.isFinite(x)) return x;
   if (x < 0) return -cbrt(-x);
   if (x < MIN_POSITIVE) return cbrt(x * 18014398509481984.0) / 262144.0;
-  const bits = (BigInt(f64Hi(x)) << 32n) | BigInt(f64Lo(x));
-  const seed = bits / 3n + CBRT_MAGIC;
-  let y = f64FromWords(Number(seed >> 32n), Number(seed & 0xffffffffn));
+  // f64::from_bits(x.to_bits() / 3 + MAGIC), the u64 division done in two exact halves.
+  const hi = f64Hi(x);
+  const qHi = Math.floor(hi / 3);
+  const lo = Math.floor(((hi - qHi * 3) * 4294967296 + f64Lo(x)) / 3) + CBRT_MAGIC_LO;
+  const carry = lo >= 4294967296 ? 1 : 0;
+  let y = f64FromWords(qHi + CBRT_MAGIC_HI + carry, lo - carry * 4294967296);
   for (let i = 0; i < 4; i++) y = (2.0 * y + x / (y * y)) / 3.0;
   return y;
 }
