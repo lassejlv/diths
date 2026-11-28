@@ -38,42 +38,67 @@ export function inkActive(settings: SolidInk): boolean {
  * mask (light tones) from the prepared pre-dither image.
  */
 export function computeInkMasks(img: Image, settings: SolidInk): InkMasks {
-  const w = img.width;
-  const h = img.height;
-  const n = w * h;
-  const px = img.data;
-  const luma = new Uint8Array(n);
-  for (let i = 0, o = 0; i < n; i++, o += 4) luma[i] = Math.floor((2126 * px[o] + 7152 * px[o + 1] + 722 * px[o + 2] + 5000) / 10000);
+  return inkMaskRows(img.data, img.width, img.height, 0, 0, img.height, settings);
+}
 
-  let ink: Uint8Array = new Uint8Array(n);
+/** The rows the masks of one row read on each side: the outline blur's radius (with ink lines), plus one for the median. */
+export function inkHalo(width: number, height: number, settings: SolidInk): number {
+  const lines = settings.ink_lines != null && settings.ink_lines > 0;
+  return (lines ? gaussianKernel(outlineSigma(width, height)).length >> 1 : 0) + 1;
+}
+
+/**
+ * computeInkMasks for rows `y0 .. y0 + rows` of a `width` x `height` image, from `band`, its rows
+ * `top ..`, which reach inkHalo rows beyond those rows where the image has them. Blur and median taps
+ * clamp to the whole image, so the masks equal those rows of the whole image's masks.
+ */
+export function inkMaskRows(
+  band: Uint8Array,
+  width: number,
+  height: number,
+  top: number,
+  y0: number,
+  rows: number,
+  settings: SolidInk,
+): InkMasks {
+  const w = width;
+  const luma = new Uint8Array(band.length >> 2);
+  for (let i = 0, o = 0; i < luma.length; i++, o += 4)
+    luma[i] = Math.floor((2126 * band[o] + 7152 * band[o + 1] + 722 * band[o + 2] + 5000) / 10000);
+
+  const inkTop = Math.max(y0 - 1, 0);
+  const ink = new Uint8Array((Math.min(y0 + rows + 1, height) - inkTop) * w);
   let anyInk = false;
   const below = settings.ink_below;
   if (below != null && below > 0) {
     const limit = f32(below * 255);
-    for (let i = 0; i < n; i++) {
-      if (luma[i] < limit) {
+    for (let i = 0, l = (inkTop - top) * w; i < ink.length; i++, l++) {
+      if (luma[l] < limit) {
         ink[i] = 1;
         anyInk = true;
       }
     }
   }
   const lines = settings.ink_lines;
-  if (lines != null && lines > 0) anyInk = outlineMask(luma, w, h, lines, ink) || anyInk;
-  if (anyInk) ink = median3(ink, w, h);
+  if (lines != null && lines > 0) anyInk = outlineMask(luma, w, height, top, lines, ink, inkTop) || anyInk;
 
-  const paper = new Uint8Array(n);
+  const paper = new Uint8Array(rows * w);
   const above = settings.paper_above;
   if (above != null && above < 1) {
     const limit = f32(above * 255);
-    for (let i = 0; i < n; i++) if (luma[i] > limit) paper[i] = 1;
+    for (let i = 0, l = (y0 - top) * w; i < paper.length; i++, l++) if (luma[l] > limit) paper[i] = 1;
   }
-  return { ink, paper };
+  return { ink: anyInk ? median3(ink, w, height, inkTop, y0, rows) : new Uint8Array(rows * w), paper };
 }
 
 /** apply_solid_ink: force masked pixels of `dithered` (in place) to ink or paper. `source` is the image that was dithered. */
 export function applySolidInk(source: Image, dithered: Image, palette: Palette, settings: SolidInk): void {
   if (!inkActive(settings) || palette.length === 0) return;
-  const masks = computeInkMasks(source, settings);
+  applyInkMasks(dithered, computeInkMasks(source, settings), palette);
+}
+
+/** apply_solid_ink's second half: force the pixels of `dithered` (in place) that `masks` set to ink or paper. */
+export function applyInkMasks(dithered: Image, masks: InkMasks, palette: Palette): void {
   const [inkColor, paperColor] = inkAndPaper(palette);
   const { ink, paper } = masks;
   const out = dithered.data;
@@ -113,25 +138,37 @@ function totalCmp(a: number, b: number): number {
   return (Object.is(b, -0) ? 1 : 0) - (Object.is(a, -0) ? 1 : 0);
 }
 
+/** The outline blur's sigma for a `w` x `h` image. */
+function outlineSigma(w: number, h: number): number {
+  return Math.max((3 * Math.max(w, h)) / REFERENCE_LONG_SIDE, 1);
+}
+
 /**
  * outline_mask, OR-ed into `ink`: pixels whose Gaussian-blurred surroundings are brighter than
  * themselves by more than a threshold falling from 40/255 (sensitivity near 0) to 8/255
  * (sensitivity 1). The separable clamp-to-edge blur is exact integer arithmetic (every partial sum
  * stays below 2^53), so summation order is free and the symmetric kernel's mirrored taps share one
- * multiply. Returns whether it set any pixel.
+ * multiply. `luma` holds rows `lumaTop ..` of the `w` x `h` image, `ink` rows `inkTop ..`, and
+ * vertical taps clamp to the whole image. Returns whether it set any pixel.
  */
-function outlineMask(luma: Uint8Array, w: number, h: number, sensitivity: number, ink: Uint8Array): boolean {
-  const sigma = Math.max((3 * Math.max(w, h)) / REFERENCE_LONG_SIDE, 1);
-  const kernel = gaussianKernel(sigma);
+function outlineMask(
+  luma: Uint8Array,
+  w: number,
+  h: number,
+  lumaTop: number,
+  sensitivity: number,
+  ink: Uint8Array,
+  inkTop: number,
+): boolean {
+  const kernel = gaussianKernel(outlineSigma(w, h));
   const taps = kernel.length;
   const radius = taps >> 1;
   const threshold = 40 - 32 * (sensitivity < 0 ? 0 : sensitivity > 1 ? 1 : sensitivity);
   const thresholdFixed = round(threshold * FIXED_ONE);
 
-  const horizontal = new Int32Array(w * h);
+  const horizontal = new Int32Array(luma.length);
   const lastX = w - 1;
-  for (let y = 0; y < h; y++) {
-    const row = y * w;
+  for (let row = 0; row < luma.length; row += w) {
     for (let x = 0; x < w; x++) {
       let sum = 0;
       if (x >= radius && x + radius <= lastX) {
@@ -152,23 +189,22 @@ function outlineMask(luma: Uint8Array, w: number, h: number, sensitivity: number
   const sums = new Float64Array(w);
   const lastY = h - 1;
   let any = false;
-  for (let y = 0; y < h; y++) {
-    const center = y * w;
+  for (let y = inkTop, out = 0; out < ink.length; y++, out += w) {
+    const center = (y - lumaTop) * w;
     const wc = kernel[radius];
     for (let x = 0; x < w; x++) sums[x] = wc * horizontal[center + x];
     for (let k = 0; k < radius; k++) {
       const above = y + k - radius;
       const below = y + radius - k;
-      const a = (above < 0 ? 0 : above) * w;
-      const b = (below > lastY ? lastY : below) * w;
+      const a = ((above < 0 ? 0 : above) - lumaTop) * w;
+      const b = ((below > lastY ? lastY : below) - lumaTop) * w;
       const wt = kernel[k];
       for (let x = 0; x < w; x++) sums[x] += wt * (horizontal[a + x] + horizontal[b + x]);
     }
-    const row = y * w;
     for (let x = 0; x < w; x++) {
       const blurred = Math.floor((sums[x] + FIXED_ONE / 2) / FIXED_ONE);
-      if (blurred > luma[row + x] * FIXED_ONE + thresholdFixed) {
-        ink[row + x] = 1;
+      if (blurred > luma[center + x] * FIXED_ONE + thresholdFixed) {
+        ink[out + x] = 1;
         any = true;
       }
     }
@@ -196,19 +232,23 @@ function gaussianKernel(sigma: number): Int32Array {
   return weights;
 }
 
-/** median3: 3x3 clamp-to-edge median of a binary mask, set where at least 5 of the 9 cells are set. */
-function median3(mask: Uint8Array, w: number, h: number): Uint8Array {
-  const out = new Uint8Array(w * h);
+/**
+ * median3: 3x3 clamp-to-edge median of a binary mask, set where at least 5 of the 9 cells are set, for
+ * rows `y0 .. y0 + rows` of a `w` x `h` image. `mask` holds rows `maskTop ..`, one beyond those rows
+ * where the image has them.
+ */
+function median3(mask: Uint8Array, w: number, h: number, maskTop: number, y0: number, rows: number): Uint8Array {
+  const out = new Uint8Array(w * rows);
   const columns = new Uint8Array(w);
   const lastX = w - 1;
-  for (let y = 0; y < h; y++) {
-    const r0 = (y > 0 ? y - 1 : 0) * w;
-    const r1 = y * w;
-    const r2 = (y < h - 1 ? y + 1 : h - 1) * w;
+  for (let y = y0, o = 0; y < y0 + rows; y++, o += w) {
+    const r0 = ((y > 0 ? y - 1 : 0) - maskTop) * w;
+    const r1 = (y - maskTop) * w;
+    const r2 = ((y < h - 1 ? y + 1 : h - 1) - maskTop) * w;
     for (let x = 0; x < w; x++) columns[x] = mask[r0 + x] + mask[r1 + x] + mask[r2 + x];
     for (let x = 0; x < w; x++) {
       const set = columns[x > 0 ? x - 1 : 0] + columns[x] + columns[x < lastX ? x + 1 : lastX];
-      if (set >= 5) out[r1 + x] = 1;
+      if (set >= 5) out[o + x] = 1;
     }
   }
   return out;

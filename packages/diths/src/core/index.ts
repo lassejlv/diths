@@ -13,7 +13,7 @@ export { drawTo, type DrawOptions, type DrawTarget } from "./render/canvas.ts";
 export * as detmath from "./math/detmath.ts";
 export { extractAdaptivePalette, extractAdaptivePaletteFromFrames } from "./palette/adaptive.ts";
 export { Palette } from "./palette/palette.ts";
-export { ditherImageParallel, runBand, serve, WorkerPool, type BandJob, type BandResult, type PoolOptions, type WorkerPort, type WorkerScope } from "./parallel/index.ts";
+export { ditherImageParallel, prepareParallel, runBand, serve, WorkerPool, type BandJob, type BandResult, type BandTask, type BandWork, type PoolOptions, type WorkerPort, type WorkerScope } from "./parallel/index.ts";
 export { colorHistogram, resolvePalette, runPipeline, runPipelineParallel, validateRecipe, type PipelineAssets, type PipelineOutput } from "./pipeline.ts";
 export { finalizeImage, planDimensions, prepare } from "./preprocess/index.ts";
 export { applyInkOptions, applyOverlayOptions, hexPalette, parseHexList, resolveRecipeOptions, type RecipeOptions, type ResolveOptions } from "./flags.ts";
