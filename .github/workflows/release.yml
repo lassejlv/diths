@@ -9,6 +9,14 @@ on:
         description: "Release tag to build and upload assets to (e.g. v0.1.0)"
         required: true
         type: string
+      cli:
+        description: "Which build to upload as the release assets; the other is kept as workflow artifacts"
+        required: true
+        default: rust
+        type: choice
+        options:
+          - rust
+          - bun
 
 permissions:
   contents: write
@@ -90,15 +98,104 @@ jobs:
             dith-${{ matrix.target }}.tar.gz
             dith-${{ matrix.target }}.tar.gz.sha256
 
+  # The TypeScript CLI in apps/cli, compiled with Bun's ahead-of-time compiler. It produces the same
+  # asset names as the Rust build (dith-<target>.tar.gz with `dith` at the archive root), uploaded as
+  # bun-dith-<target> artifacts. --aot cannot cross-compile, so each target builds on its own runner.
+  build-bun:
+    name: Build Bun CLI (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    env:
+      # Highest glibc symbol version a Linux binary may import. ubuntu-24.04 ships 2.39.
+      GLIBC_MAX: "2.39"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    defaults:
+      run:
+        working-directory: apps/cli
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      # bun build --aot exists only on canary builds.
+      - name: Install Bun (canary)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: canary
+
+      - name: Install dependencies (workspace root)
+        working-directory: .
+        run: bun --revision && bun install --frozen-lockfile
+
+      - name: Compile (bun build --compile --aot)
+        run: bun scripts/build.ts
+
+      - name: CLI oracle cases (compiled binary)
+        run: bun test/oracle.ts --bin dist/dith
+
+      - name: Check glibc symbol floor
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="dist/dith"
+          objdump -T "$bin" \
+            | awk '{ for (i = 1; i < NF; i++) if ($i ~ /^\(?GLIBC_[0-9.]+\)?$/) { v = $i; gsub(/[()]|GLIBC_/, "", v); print v, $NF } }' \
+            | sort -u > glibc-syms.txt
+          bad=0
+          while read -r ver sym; do
+            if [ "$(printf '%s\n%s\n' "$ver" "$GLIBC_MAX" | sort -V | tail -n1)" != "$GLIBC_MAX" ]; then
+              echo "::error::$sym needs GLIBC_$ver (ceiling is GLIBC_$GLIBC_MAX)"
+              bad=1
+            fi
+          done < glibc-syms.txt
+          rm -f glibc-syms.txt
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          echo "OK: $bin needs nothing newer than GLIBC_$GLIBC_MAX"
+
+      - name: Package tarball and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          asset="dith-${{ matrix.target }}.tar.gz"
+          tar -czf "$asset" -C dist dith
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "$asset" > "${asset}.sha256"
+          else
+            shasum -a 256 "$asset" > "${asset}.sha256"
+          fi
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: bun-dith-${{ matrix.target }}
+          path: |
+            apps/cli/dith-${{ matrix.target }}.tar.gz
+            apps/cli/dith-${{ matrix.target }}.tar.gz.sha256
+
+  # Uploads one build's assets: the Rust build for release events and by default, the Bun build when
+  # workflow_dispatch is run with cli=bun. Only the chosen build has to succeed.
   publish:
-    name: Upload Release Assets
-    needs: build
+    name: Upload Release Assets (${{ inputs.cli || 'rust' }})
+    needs: [build, build-bun]
+    if: ${{ !cancelled() && ((inputs.cli == 'bun' && needs.build-bun.result == 'success') || (inputs.cli != 'bun' && needs.build.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: ${{ inputs.cli == 'bun' && 'bun-dith-*' || 'dith-*' }}
           merge-multiple: true
 
       - name: Generate combined checksums.txt
