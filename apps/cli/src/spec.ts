@@ -1417,8 +1417,23 @@ const dryRunDiff: Arg = {
   action: "flag",
   help: "Validate inputs and report what would be compared without diffing or writing anything",
 };
-const a: Arg = { id: "a", value: "A", type: "path", index: 1, conflicts: ["frames"], help: "First image (PNG, GIF, WebP, SVG, ...)" };
-const b: Arg = { id: "b", value: "B", type: "path", index: 2, help: "Second image, the same size as the first" };
+const a: Arg = {
+  id: "a",
+  value: "A",
+  type: "path",
+  index: 1,
+  requiredUnless: ["frames"],
+  conflicts: ["frames"],
+  help: "First image (PNG, GIF, WebP, SVG, ...)",
+};
+const b: Arg = {
+  id: "b",
+  value: "B",
+  type: "path",
+  index: 2,
+  requiredUnless: ["frames"],
+  help: "Second image, the same size as the first",
+};
 const colorsInspect: Arg = {
   id: "colors",
   long: "colors",
