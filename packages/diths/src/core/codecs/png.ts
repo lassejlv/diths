@@ -14,6 +14,9 @@ import { crc32 } from "./crc32.ts";
 import { EFFORT_DEFAULT, EFFORT_TRIAL, zlibCompress, type Effort } from "./deflate.ts";
 import { zlibDecompress } from "./zlib.ts";
 
+/** image's default Limits::max_alloc. */
+const MAX_ALLOC = 512 * 1024 * 1024;
+
 export const PNG_SIGNATURE: Uint8Array = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 
 function bad(reason: string): never {
@@ -100,6 +103,10 @@ export function decodePng(bytes: Uint8Array): Image {
   const channels = CHANNELS[colorType];
   if (!width || !height || !channels || ![1, 2, 4, 8, 16].includes(depth)) bad("header");
   if (colorType === 3 && !palette) bad("missing PLTE");
+  // ImageReader::decode reserves the decoder's buffer against image's default 512 MiB limit: png's
+  // EXPAND output, 8 or 16 bits per sample, palettes as RGB and tRNS as an alpha channel.
+  const outChannels = colorType === 3 ? (trns ? 4 : 3) : trns && (colorType === 0 || colorType === 2) ? channels + 1 : channels;
+  if (width * height * outChannels * (depth === 16 ? 2 : 1) > MAX_ALLOC) bad("memory limit exceeded");
   const zdata = new Uint8Array(idatLen);
   for (let i = 0, o = 0; i < idat.length; o += idat[i].length, i++) zdata.set(idat[i], o);
   const bitsPerPixel = channels * depth;
