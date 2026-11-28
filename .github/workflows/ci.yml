@@ -240,5 +240,8 @@ jobs:
       - name: Test (headless Chromium, no bundler)
         run: bun run test:cdn
 
+      - name: Test (headless Chromium, Vite 5 to 8 dev and build)
+        run: bun run test:vite
+
       - name: Size report
         run: bun run size | tee -a "$GITHUB_STEP_SUMMARY"

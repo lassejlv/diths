@@ -59,11 +59,12 @@ export function toDithError(err: unknown): DithError {
 }
 
 /** An `INVALID_ARGUMENT` error, worded like the CLI's. */
-export function invalid(field: string, reason: string, validValues?: readonly string[], suggestion?: string): DithError {
+export function invalid(field: string, reason: string, validValues?: readonly string[], suggestion?: string, cause?: unknown): DithError {
   return new DithError(
     "INVALID_ARGUMENT",
     `invalid argument '${field}': ${reason}`,
     suggestion ?? (validValues ? `Use one of: ${validValues.join(", ")}.` : "Run `dith capabilities` to inspect valid parameter names and value ranges."),
     validValues ? [...validValues] : undefined,
+    cause === undefined ? undefined : { cause },
   );
 }

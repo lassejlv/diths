@@ -176,6 +176,60 @@ describe("errors", () => {
     expect((await fails(dither(png, { colors: "#12,#fff" }))).code).toBe("INVALID_HEX_COLOR");
     expect((await fails(dither(png, { recipe: "{ nope" }))).code).toBe("INVALID_RECIPE_JSON");
   });
+  test("null and undefined inputs name the likely DOM query mistake and list the accepted kinds", async () => {
+    for (const [value, word] of [[null, "null"], [undefined, "undefined"]] as const) {
+      const err = await fails(dither(value as never));
+      expect(err.code).toBe("INVALID_ARGUMENT");
+      expect(err.message).toContain(word);
+      expect(err.suggestion).toMatch(/querySelector/);
+      expect(err.suggestion).toMatch(/HTMLImageElement/);
+      expect(err.validValues?.length).toBeGreaterThan(3);
+    }
+  });
+  test("empty bytes, an empty Blob and an empty Response", async () => {
+    for (const empty of [new ArrayBuffer(0), new Uint8Array(0), new Blob([]), new Response(new Uint8Array(0))]) {
+      const err = await fails(dither(empty));
+      expect(err.code).toBe("INVALID_ARGUMENT");
+      expect(err.message).toMatch(/empty/);
+      expect(err.suggestion).toMatch(/download|buffer/);
+    }
+  });
+  test("a Blob that is not an image", async () => {
+    const err = await fails(dither(new Blob(["hello, not an image"], { type: "text/plain" })));
+    expect(err.code).toBe("INVALID_ARGUMENT");
+    expect(err.suggestion).not.toBe("");
+  });
+  test("a Response with an error status or a body that was already read", async () => {
+    const notFound = await fails(dither(new Response("nope", { status: 404 })));
+    expect([notFound.code, notFound.message]).toEqual(["INVALID_ARGUMENT", expect.stringMatching(/HTTP 404/)]);
+    expect(notFound.suggestion).toMatch(/URL/);
+    const used = new Response(png as Uint8Array<ArrayBuffer>);
+    await used.arrayBuffer();
+    const err = await fails(dither(used));
+    expect(err.message).toMatch(/cannot read the body/);
+    expect(err.cause).toBeInstanceOf(TypeError);
+    expect(err.suggestion).toMatch(/clone/);
+  });
+  test("a string that is not a URL and a URL that cannot be fetched", async () => {
+    const bad = await fails(dither("http://"));
+    expect(bad.message).toMatch(/not a valid URL/);
+    expect(bad.cause).toBeInstanceOf(TypeError);
+    const refused = await fails(dither("http://127.0.0.1:1/in.png"));
+    expect(refused.message).toMatch(/cannot fetch http:\/\/127\.0\.0\.1:1\/in\.png/);
+    expect(refused.cause).toBeDefined();
+    expect(refused.suggestion).not.toBe("");
+  });
+  test.skipIf(browser)("a file that does not exist", async () => {
+    const err = await fails(dither("/no/such/dir/in.png"));
+    expect(err.message).toMatch(/cannot read \/no\/such\/dir\/in\.png/);
+    expect(err.suggestion).toMatch(/path/);
+    expect(err.cause).toBeDefined();
+  });
+  test("bytes that are not an image", async () => {
+    const err = await fails(dither(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])));
+    expect(err.code).toBe("INVALID_ARGUMENT");
+    expect(err.suggestion).not.toBe("");
+  });
   test("init options after the first load are refused", async () => {
     expect((await fails(init({ decoders: true }))).code).toBe("INVALID_ARGUMENT");
   });

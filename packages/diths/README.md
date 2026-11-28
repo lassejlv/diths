@@ -52,7 +52,7 @@ await writeFile("out.png", out.toPNG()); // the bytes `dith apply photo.jpg --pr
 | `toBlob(format?)`, `toDataURL(format?)` | For downloads, uploads and `<img src>`. `format` is `"png"` (default), `"gif"` or `"svg"`. |
 | `encode(format)` | Bytes of any format the module encodes (`init()` lists them). |
 
-**Errors.** Every failure is a `DithError` with the fields of the CLI's `--json` error envelope: `code` (`INVALID_ARGUMENT`, `UNKNOWN_PRESET`, `UNKNOWN_PALETTE`, `INVALID_HEX_COLOR`, `INVALID_RECIPE_JSON`, `RUNTIME_ERROR`, ...), `message`, `suggestion` and, when the set is known, `validValues`. A misspelt option fails too, listing the valid names. `err.toJSON()` is the envelope itself.
+**Errors.** Every failure is a `DithError` with the fields of the CLI's `--json` error envelope: `code` (`INVALID_ARGUMENT`, `UNKNOWN_PRESET`, `UNKNOWN_PALETTE`, `INVALID_HEX_COLOR`, `INVALID_RECIPE_JSON`, `RUNTIME_ERROR`, ...), `message`, `suggestion` and, when the set is known, `validValues`. A misspelt option fails too, listing the valid names. Inputs that cannot be read fail the same way, never as a raw `DOMException` or `TypeError`: a `null` from `document.querySelector`, an `<img>` that failed to load (the message names its `src`), an empty or non-image file, a failed fetch or a Response with an error status all give `INVALID_ARGUMENT` with a `suggestion` and the original error as `err.cause`. `err.toJSON()` is the envelope itself.
 
 ```js
 try {
@@ -161,7 +161,7 @@ await init({ wasm: bytes });               // ArrayBuffer, Uint8Array, Response 
 await init({ decoders: true });            // browsers: decode images exactly as the CLI does
 ```
 
-Call it before the first `dither()`; options passed after the module has loaded are an error, not silently ignored. Vite picks up the .wasm files on its own through `new URL("./dith.wasm", import.meta.url)` (the browser tests run through it, and `vite build` emits both files); webpack 5 handles the same pattern but is not tested here. With esbuild or another bundler that does not, copy `diths/dith.wasm` (or `diths/dith-decode.wasm`) to your assets and pass its URL. On Cloudflare Workers the `workerd` export condition imports `dith-decode.wasm` as a module, so wrangler bundles it with no configuration.
+Call it before the first `dither()`; options passed after the module has loaded are an error, not silently ignored. Vite picks up the .wasm files on its own through `new URL("./dith.wasm", import.meta.url)`, in `vite dev` and `vite build` on Vite 5 to 8 (`bun run test:vite` checks each; `diths@0.8.0` fails in `vite dev` on Vite 5 to 7, where dependency pre-bundling moves the module and the .wasm is not found, so upgrade or add `optimizeDeps: { exclude: ["diths"] }`); webpack 5 handles the same pattern but is not tested here. With esbuild or another bundler that does not, copy `diths/dith.wasm` (or `diths/dith-decode.wasm`) to your assets and pass its URL. On Cloudflare Workers the `workerd` export condition imports `dith-decode.wasm` as a module, so wrangler bundles it with no configuration.
 
 ## Runtimes
 
@@ -178,10 +178,10 @@ The two modules are the same engine; `dith-decode.wasm` adds dith-core's own PNG
 
 | File | Raw | gzip -9 | brotli -q 11 |
 | --- | ---: | ---: | ---: |
-| JS (`dist/index.js` and its chunk), as shipped | 36.2 KB | 11.7 KB | 10.3 KB |
-| JS, minified | 17.2 KB | 6.8 KB | 6.1 KB |
-| `dith.wasm` (browsers) | 825.7 KB | 337.2 KB | 266.1 KB |
-| `dith-decode.wasm` (Node, Bun, Deno, Workers) | 1,253.2 KB | 493.9 KB | 381.5 KB |
+| JS (`dist/index.js` and its chunk), as shipped | 39.9 KB | 12.9 KB | 11.4 KB |
+| JS, minified | 20.0 KB | 7.9 KB | 7.1 KB |
+| `dith.wasm` (browsers) | 840.4 KB | 345.6 KB | 272.3 KB |
+| `dith-decode.wasm` (Node, Bun, Deno, Workers) | 1,267.8 KB | 502.8 KB | 387.6 KB |
 
 A runtime downloads one of the two modules. `bun run size` prints this table for the current build.
 
@@ -194,7 +194,7 @@ bun run wasm       # build dith.wasm and dith-decode.wasm (needs what crates/dit
 bun run gen        # regenerate src/generated.ts and the options tables from `dith capabilities`
 bun run build      # tsdown: dist/ (ESM and .d.ts)
 bun run fixtures   # CLI reference outputs for the tests (needs target/release/dith)
-bun run test && bun run test:bun && bun run test:browser && bun run test:deno && bun run test:workers && bun run test:cdn
+bun run test && bun run test:bun && bun run test:browser && bun run test:deno && bun run test:workers && bun run test:cdn && bun run test:vite
 ```
 
 The tests compare every runtime's output with SHA-256 hashes of what the native CLI writes for the same cases, so a pass means byte-identical output across runtimes and with the CLI. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which dith-core computes with its own deterministic `dith_core::detmath`, so native and WebAssembly agree there to the bit.
