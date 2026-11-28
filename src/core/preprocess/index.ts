@@ -5,7 +5,7 @@
  */
 
 import { asU32, clamp, f32, round } from "../math/f32.ts";
-import type { Image, ResolvedRecipe } from "../types.ts";
+import type { Image, ResolvedRecipe, Rgb } from "../types.ts";
 import { applyUnsharpMask, gaussianBlur } from "./blur.ts";
 import { crop, resizeLanczos3, resizeNearest } from "./resample.ts";
 import { applyAutoLevels, applyTonalAdjustments, flattenAlpha } from "./tone.ts";
@@ -64,48 +64,79 @@ export function planDimensions(srcW: number, srcH: number, opts: PreprocessOptio
   return [Math.max(w, 1), Math.max(h, 1)];
 }
 
-/** preprocess.rs prepare: resize, pixel-size downscale, flatten, blur, sharpen, levels, tone. */
-export function prepare(src: Image, opts: PreprocessOptions): PreparedImage {
-  const [finalWidth, finalHeight] = planDimensions(src.width, src.height, opts);
-  let img = src;
-  if (finalWidth !== src.width || finalHeight !== src.height) {
-    img = opts.width != null && opts.height != null && opts.fit === "cover" ? resizeCover(src, finalWidth, finalHeight) : resizeLanczos3(src, finalWidth, finalHeight);
+/**
+ * One stage of prepare. `resize` (Lanczos3), `crop` and `blur` make a new image; the others change
+ * their image in place.
+ */
+export type PrepareStep =
+  | { kind: "resize"; width: number; height: number }
+  | { kind: "crop"; x: number; y: number; width: number; height: number }
+  | { kind: "flatten"; background: Rgb }
+  | { kind: "blur"; sigma: number }
+  | { kind: "sharpen"; amount: number }
+  | { kind: "levels" }
+  | { kind: "tone"; opts: PreprocessOptions };
+
+/** What prepare does to a `srcWidth` x `srcHeight` image, in order, and the size it is finally scaled to. */
+export interface PreparePlan {
+  steps: PrepareStep[];
+  finalWidth: number;
+  finalHeight: number;
+}
+
+/**
+ * preprocess.rs prepare's stages and their conditions: resize (cover is a resize and a centre crop),
+ * pixel-size downscale, flatten, blur, sharpen, auto-levels, tone. Every executor runs these steps.
+ */
+export function planPrepare(srcWidth: number, srcHeight: number, opts: PreprocessOptions): PreparePlan {
+  const [finalWidth, finalHeight] = planDimensions(srcWidth, srcHeight, opts);
+  const steps: PrepareStep[] = [];
+  if (finalWidth !== srcWidth || finalHeight !== srcHeight) {
+    if (opts.width != null && opts.height != null && opts.fit === "cover") {
+      const ratio = Math.max(f32(finalWidth / srcWidth), f32(finalHeight / srcHeight));
+      const scaledW = asU32(Math.max(Math.ceil(f32(srcWidth * ratio)), finalWidth));
+      const scaledH = asU32(Math.max(Math.ceil(f32(srcHeight * ratio)), finalHeight));
+      steps.push({ kind: "resize", width: scaledW, height: scaledH });
+      steps.push({ kind: "crop", x: (scaledW - finalWidth) >>> 1, y: (scaledH - finalHeight) >>> 1, width: finalWidth, height: finalHeight });
+    } else {
+      steps.push({ kind: "resize", width: finalWidth, height: finalHeight });
+    }
   }
   const ps = Math.max(opts.pixel_size, 1);
-  if (ps > 1) img = resizeLanczos3(img, Math.max(Math.floor(finalWidth / ps), 1), Math.max(Math.floor(finalHeight / ps), 1));
-  if (opts.alpha_mode === "flatten") {
-    img = owned(img, src);
-    flattenAlpha(img, opts.background);
-  }
-  if (opts.blur > C_001) img = gaussianBlur(img, clamp(opts.blur, C_01, 20));
-  if (opts.sharpen > C_001) {
-    img = owned(img, src);
-    applyUnsharpMask(img, clamp(opts.sharpen, 0, 5));
-  }
-  if (opts.auto_levels) {
-    img = owned(img, src);
-    applyAutoLevels(img);
-  }
+  if (ps > 1) steps.push({ kind: "resize", width: Math.max(Math.floor(finalWidth / ps), 1), height: Math.max(Math.floor(finalHeight / ps), 1) });
+  if (opts.alpha_mode === "flatten") steps.push({ kind: "flatten", background: opts.background });
+  if (opts.blur > C_001) steps.push({ kind: "blur", sigma: clamp(opts.blur, C_01, 20) });
+  if (opts.sharpen > C_001) steps.push({ kind: "sharpen", amount: clamp(opts.sharpen, 0, 5) });
+  if (opts.auto_levels) steps.push({ kind: "levels" });
   const tonal = Math.abs(opts.brightness) > C_1E4 || Math.abs(opts.contrast) > C_1E4 || Math.abs(f32(opts.gamma - 1)) > C_1E4 || Math.abs(f32(opts.saturation - 1)) > C_1E4 || opts.grayscale || opts.invert;
-  if (tonal) {
-    img = owned(img, src);
-    applyTonalAdjustments(img, opts);
-  }
+  if (tonal) steps.push({ kind: "tone", opts });
+  return { steps, finalWidth, finalHeight };
+}
+
+/** preprocess.rs prepare: planPrepare's steps on the calling thread. `src` is never changed. */
+export function prepare(src: Image, opts: PreprocessOptions): PreparedImage {
+  const { steps, finalWidth, finalHeight } = planPrepare(src.width, src.height, opts);
+  let img = src;
+  for (const step of steps) img = runStep(img, src, step);
   return { working: img, finalWidth, finalHeight };
 }
 
-/** `img` when prepare made it, else a copy of the caller's `src` to change in place (Rust's `Cow::into_owned`). */
-function owned(img: Image, src: Image): Image {
-  return img === src ? { width: src.width, height: src.height, data: src.data.slice() } : img;
+/** One step of prepare on `img`; a step that works in place first copies the caller's `src`. */
+export function runStep(img: Image, src: Image, step: PrepareStep): Image {
+  if (step.kind === "resize") return resizeLanczos3(img, step.width, step.height);
+  if (step.kind === "crop") return crop(img, step.x, step.y, step.width, step.height);
+  if (step.kind === "blur") return gaussianBlur(img, step.sigma);
+  const out = owned(img, src);
+  if (step.kind === "flatten") flattenAlpha(out, step.background);
+  else if (step.kind === "sharpen") applyUnsharpMask(out, step.amount);
+  else if (step.kind === "levels") applyAutoLevels(out);
+  else applyTonalAdjustments(out, step.opts);
+  return out;
 }
 
-/** preprocess.rs resize_cover: scale to cover the target, then crop its centre. */
-function resizeCover(src: Image, targetW: number, targetH: number): Image {
-  const ratio = Math.max(f32(targetW / src.width), f32(targetH / src.height));
-  const scaledW = asU32(Math.max(Math.ceil(f32(src.width * ratio)), targetW));
-  const scaledH = asU32(Math.max(Math.ceil(f32(src.height * ratio)), targetH));
-  const scaled = resizeLanczos3(src, scaledW, scaledH);
-  return crop(scaled, (scaledW - targetW) >>> 1, (scaledH - targetH) >>> 1, targetW, targetH);
+/** `img` when prepare made it, else a copy of the caller's `src` to change in place (Rust's `Cow::into_owned`). */
+export function owned(img: Image, src: Image): Image {
+  return img === src ? { width: src.width, height: src.height, data: src.data.slice() } : img;
 }
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
