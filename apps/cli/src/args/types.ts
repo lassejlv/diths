@@ -28,6 +28,8 @@ export interface Arg {
   /** 1-based position of a positional argument. */
   index?: number;
   required?: boolean;
+  /** Required unless one of these arguments is present (clap's `required_unless_present`). */
+  requiredUnless?: readonly string[];
   /** Accepted before or after the subcommand (`--json`). */
   global?: boolean;
   /** Values may start with '-' (`--bias -0.2`). */

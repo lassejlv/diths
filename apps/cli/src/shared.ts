@@ -142,6 +142,11 @@ function decodeFile(path: string, context: string, plan?: Plan): Image {
   }
 }
 
+/** input::load_image: an image file (`-` is a file name here, not stdin). SVGs rasterize at the size `plan` asks for. */
+export function loadImage(path: string, plan?: Plan): Image {
+  return decodeFile(path, "opening input image", plan);
+}
+
 /** load_input_image: an image file, or `-` for image bytes on stdin. SVGs rasterize at the size `plan` asks for. */
 export function loadInputImage(path: string, plan?: Plan): Image {
   if (path !== "-") return decodeFile(path, "opening input image", plan);
