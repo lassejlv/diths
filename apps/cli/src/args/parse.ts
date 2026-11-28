@@ -370,7 +370,9 @@ function validate(l: Level, last: boolean): void {
     const prior = others.length === 1 ? ` '${argDisplay(others[0])}'` : ":" + others.map((o) => "\n  " + argDisplay(o)).join("");
     throw usageError(`the argument '${argDisplay(a)}' cannot be used with${prior}`, l.ref, used);
   }
-  const missing = cmd.args.filter((a) => a.required && !l.explicit(a.id));
+  const missing = cmd.args.filter(
+    (a) => (a.required || (a.requiredUnless !== undefined && !a.requiredUnless.some((id) => l.explicit(id)))) && !l.explicit(a.id),
+  );
   if (missing.length) {
     const names = [
       ...missing.filter((a) => a.index === undefined),

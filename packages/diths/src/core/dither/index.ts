@@ -17,10 +17,13 @@ import { thresholdDither } from "./threshold.ts";
 export { inkActive } from "../ink.ts";
 
 export function ditherImage(img: Image, palette: Palette, opts: ResolvedRecipe["dither"]): Image {
-  return finishDither(img, runAlgorithm(img, palette, opts), palette, opts);
+  const out = runAlgorithm(img, palette, opts);
+  applySolidInk(img, out, palette, opts);
+  return out;
 }
 
-function runAlgorithm(img: Image, palette: Palette, opts: ResolvedRecipe["dither"]): Image {
+/** dither_image without solid ink: the recipe's algorithm alone. */
+export function runAlgorithm(img: Image, palette: Palette, opts: ResolvedRecipe["dither"]): Image {
   const algorithm = opts.algorithm;
   const kernel = KERNELS[algorithm];
   if (kernel) return diffuseKernel(img, palette, opts, kernel);
@@ -28,12 +31,6 @@ function runAlgorithm(img: Image, palette: Palette, opts: ResolvedRecipe["dither
   if (algorithm === "riemersma") return riemersmaDither(img, palette, opts);
   if (rowsIndependent(algorithm)) return ditherBand(img, palette, opts, 0);
   return notPorted(`dither:${algorithm}`);
-}
-
-/** What dither_image does after the algorithm: solid ink over its output `out` for the source `img`. */
-export function finishDither(img: Image, out: Image, palette: Palette, opts: ResolvedRecipe["dither"]): Image {
-  applySolidInk(img, out, palette, opts);
-  return out;
 }
 
 const ROW_INDEPENDENT = new Set([
