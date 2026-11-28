@@ -109,7 +109,7 @@ Every failure throws `DithError` (`instanceof DithError`): `code`, `message`, `s
 - Browsers load `dith.wasm` (266 KB brotli) and decode encoded images with the browser. Browser JPEG decoding and canvas alpha differ slightly from the CLI's; `await init({ decoders: true })` before the first call loads `dith-decode.wasm` (381 KB brotli) for CLI-identical decoding. Opaque PNG, GIF and WebP are identical either way.
 - Node, Bun, Deno and Workers load `dith-decode.wasm`, which decodes PNG, JPEG, GIF and WebP. Other formats fail with `INVALID_ARGUMENT`: decode them yourself and pass pixels.
 - Cloudflare Workers: the package's `workerd` export condition imports the .wasm as a module; nothing to configure.
-- Bundlers: Vite (and webpack 5, untested) find the .wasm through `new URL(..., import.meta.url)`. Otherwise serve `dith/dith.wasm` yourself and call `init({ wasm: "/path/dith.wasm" })`.
+- Bundlers: Vite 5 to 8, in dev and build (and webpack 5, untested), find the .wasm through `new URL(..., import.meta.url)`. Otherwise serve `dith/dith.wasm` yourself and call `init({ wasm: "/path/dith.wasm" })`.
 - Deno needs `--allow-read` to load the .wasm and local files.
 
 ## Rules of thumb

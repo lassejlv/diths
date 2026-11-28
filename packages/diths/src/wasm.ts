@@ -23,6 +23,10 @@ export type Glue = Omit<typeof import("../wasm/dith_wasm.js"), "default" | "init
 
 const glue: Glue = { algorithms, decode, decoders, dither, encode, formats, generate, generators, palettes, preset, presets, recipe, version };
 
+/** Vite 5-7's dev server pre-bundles dependencies into node_modules/.vite/deps, so `import.meta.url`
+ * points there and the .wasm next to the original file is not found. The original is one folder over. */
+const prebundled = /\/node_modules\/\.vite\/deps\/[^/]*$/;
+
 let loading: Promise<DithInfo> | undefined;
 let implicit = false;
 let bundled: WasmSource | undefined;
@@ -46,11 +50,23 @@ function isOptions(value: unknown): value is InitOptions {
 async function instantiate({ wasm, decoders }: InitOptions): Promise<DithInfo> {
   let source = wasm ?? bundled;
   if (source === undefined) {
-    source = decoders || !platformDecodes() ? new URL("./dith-decode.wasm", import.meta.url) : new URL("./dith.wasm", import.meta.url);
+    const url = decoders || !platformDecodes() ? new URL("./dith-decode.wasm", import.meta.url) : new URL("./dith.wasm", import.meta.url);
+    source = prebundled.test(url.pathname) ? new URL(url.href.replace(prebundled, `/node_modules/diths/dist/${url.pathname.split("/").pop()}`)) : url;
   }
-  if (typeof source === "string") source = toURL(source);
+  if (typeof source === "string") source = toURL(source, "wasm");
   if (source instanceof URL && source.protocol === "file:") source = await readURL(source);
-  await load({ module_or_path: source as InitInput | Promise<InitInput> });
+  try {
+    await load({ module_or_path: source as InitInput | Promise<InitInput> });
+  } catch (err) {
+    const where = source instanceof URL ? ` from ${source.href}` : "";
+    throw new DithError(
+      "RUNTIME_ERROR",
+      `cannot load the WebAssembly module${where}: ${err instanceof Error ? err.message : String(err)}`,
+      "The URL did not serve the .wasm file: an \"expected magic word\" error usually means an HTML page (a 404 or a dev server's index.html fallback) came back. Under Vite 5-7 `vite dev`, add optimizeDeps: { exclude: [\"diths\"] } to vite.config, or import the file yourself with `import wasm from \"diths/dith.wasm?url\"` and call init({ wasm }). Elsewhere, serve the file with Content-Type application/wasm or pass init({ wasm: bytes }).",
+      undefined,
+      { cause: err },
+    );
+  }
   return { version: glue.version(), formats: glue.formats(), decoders: glue.decoders() };
 }
 
