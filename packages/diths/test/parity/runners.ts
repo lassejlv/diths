@@ -5,7 +5,7 @@
  */
 
 import { ALGORITHMS, DEFAULT_RECIPE, GENERATORS, OUTPUT_FORMATS, PALETTE_CATALOG, PARAMETER_RANGES, PRESETS, notPorted, resolveRecipe, runPipeline, type Image, type ResolvedRecipe } from "../../src/core/index.ts";
-import { decodeImage, encodeImage, formatFromPath, isTextFormat, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
+import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
 
 /** A parity failure: the harness reports its message without a stack. */
@@ -101,6 +101,13 @@ async function runCatalog(c: OracleCase, result: Result): Promise<void> {
   result.checks.push("catalog");
 }
 
+/**
+ * Formats whose files hold the pipeline's pixels exactly, so the oracle's decoded output is the
+ * pipeline output. GIF keeps 1-bit alpha and JPEG is lossy: their pixels are checked through the
+ * encoder instead.
+ */
+const STORES_PIXELS_EXACTLY = new Set<OutputFormatId>(["png", "webp", "bmp", "tiff"]);
+
 async function runApply(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
   if (c.exit !== 0) notPorted("options:errors");
   if (!c.outputs.length) notPorted("recipe:dry-run");
@@ -110,7 +117,7 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
   const out = runPipeline(src, recipe);
   const output = c.outputs[0];
   const format = (recipe.export.format as OutputFormatId | null) ?? formatFromPath(output.path);
-  if (output.image && !isTextFormat(format) && (format === "png" || format === "gif" || format === "webp" || format === "bmp" || format === "tiff")) {
+  if (output.image && STORES_PIXELS_EXACTLY.has(format)) {
     const diff = await comparePixels(source, output.image, out.image.width, out.image.height, out.image.data);
     if (diff) throw new Mismatch(diff);
     result.checks.push("pixels");
