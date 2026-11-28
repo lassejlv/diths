@@ -5,7 +5,7 @@
  * when a port makes a command runnable: everything not covered throws notPorted.
  */
 
-import { ALGORITHMS, DEFAULT_RECIPE, DithError, GENERATORS, listPresets, NOT_PORTED, notPorted, OUTPUT_FORMATS, Palette, PALETTE_CATALOG, PARAMETER_RANGES, planDimensions, presetSummaryRecord, RECIPE_FLOATS, recipeToJson, resolvePalette, resolveRecipe, resolveRecipeOptions, runPipeline, toJson, type Image, type PipelineAssets, type PipelineOutput, type RecipeOptions, type ResolvedRecipe } from "../../src/core/index.ts";
+import { ALGORITHMS, DEFAULT_RECIPE, DithError, GENERATORS, listPresets, NOT_PORTED, notPorted, OUTPUT_FORMATS, Palette, PALETTE_CATALOG, PARAMETER_RANGES, planDimensions, presetSummaryRecord, RECIPE_FLOATS, recipeToJson, resolvePalette, renderGenerate, resolveGenerate, resolveRecipe, resolveRecipeOptions, runPipeline, toJson, type GenerateCommandOptions, type Image, type PipelineAssets, type PipelineOutput, type RecipeOptions, type ResolvedRecipe } from "../../src/core/index.ts";
 import { encodeApng } from "../../src/core/codecs/apng.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
 import { parseArgv, type ParsedArgv } from "./argv.ts";
@@ -239,6 +239,20 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
   return c.exit !== 0 ? expectError(c, run, result) : run();
 }
 
+async function runGenerate(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
+  const { positionals, options } = await caseOptions(source, c.argv);
+  const run = async () => {
+    const { recipe, source: gen } = resolveGenerate(positionals[0], options as GenerateCommandOptions);
+    checkRecipe(manifest, c, recipe, result);
+    const assets = await recipeAssets(source, recipe);
+    if (options.dryRun) return checkDryRun(c, recipe, assets, gen.width, gen.height, result);
+    if (gen.pattern === "inflate") notPorted("inflate");
+    if (recipe.overlay) notPorted("overlay");
+    await checkRender(source, c, recipe, renderGenerate(gen, recipe, assets), result);
+  };
+  return c.exit !== 0 ? expectError(c, run, result) : run();
+}
+
 export async function run(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
   if (c.tags.includes("cli")) notPorted("cli");
   if (c.tags.includes("browser-only")) notPorted("input:svg");
@@ -247,5 +261,6 @@ export async function run(source: Source, manifest: Manifest, c: OracleCase, res
   const command = c.argv[0];
   if (command === "list" || command === "capabilities") return runCatalog(c, result);
   if (command === "apply") return runApply(source, manifest, c, result);
+  if (command === "generate") return runGenerate(source, manifest, c, result);
   notPorted(command);
 }
