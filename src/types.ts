@@ -140,15 +140,6 @@ export interface GeneratorInfo {
   motion: string;
 }
 
-/** @deprecated Unused; kept so 0.8 code that names the type compiles. */
-export type WasmSource = unknown;
-
-/** @deprecated `init()` takes no options any more; kept so 0.8 code that names the type compiles. */
-export interface InitOptions {
-  wasm?: unknown;
-  decoders?: boolean;
-}
-
 /** What the engine can do. */
 export interface DithInfo {
   /** The package version. */
