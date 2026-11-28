@@ -100,7 +100,8 @@ export function orderedScreen(algorithm: string): Screen | null {
   return Object.hasOwn(SCREENS, algorithm) ? SCREENS[algorithm] : null;
 }
 
-export function orderedDither(img: Image, palette: Palette, opts: ResolvedRecipe["dither"], screen: Screen): Image {
+/** `img` holds rows `y0..` of the whole image (a band for a worker); screens and seeds follow the whole-image row. */
+export function orderedDither(img: Image, palette: Palette, opts: ResolvedRecipe["dither"], screen: Screen, y0 = 0): Image {
   const w = img.width;
   const h = img.height;
   const src = img.data;
@@ -130,8 +131,8 @@ export function orderedDither(img: Image, palette: Palette, opts: ResolvedRecipe
     const baseLo = seedLo ^ 0x11210001;
     const rng = new SplitMix64(0);
     for (let y = 0; y < h; y++) {
-      const row = ((Math.floor(y / scale) + oy) % size) * size;
-      reseedRow(rng, baseHi, baseLo, 0x9e3779b9, 0x7f4a7c15, y);
+      const row = ((Math.floor((y0 + y) / scale) + oy) % size) * size;
+      reseedRow(rng, baseHi, baseLo, 0x9e3779b9, 0x7f4a7c15, y0 + y);
       for (let x = 0, p = y * w * 4; x < w; x++, p += 4) {
         const alpha = src[p + 3];
         if (alpha === 0) continue;
@@ -163,7 +164,7 @@ export function orderedDither(img: Image, palette: Palette, opts: ResolvedRecipe
     offsets[i * 3 + 2] = f32(f32(t * s2) * strength);
   }
   for (let y = 0; y < h; y++) {
-    const row = ((Math.floor(y / scale) + oy) % size) * size;
+    const row = ((Math.floor((y0 + y) / scale) + oy) % size) * size;
     for (let x = 0, p = y * w * 4; x < w; x++, p += 4) {
       const alpha = src[p + 3];
       if (alpha === 0) continue;

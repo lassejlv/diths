@@ -16,7 +16,8 @@ const IGN_SCALE = f32(52.982918);
 const IGN_X = f32(0.06711056);
 const IGN_Y = f32(0.00583715);
 
-export function stochasticDither(img: Image, palette: Palette, opts: ResolvedRecipe["dither"], ign: boolean): Image {
+/** `img` holds rows `y0..` of the whole image (a band for a worker); noise and seeds follow the whole-image row. */
+export function stochasticDither(img: Image, palette: Palette, opts: ResolvedRecipe["dither"], ign: boolean, y0 = 0): Image {
   const w = img.width;
   const h = img.height;
   const src = img.data;
@@ -41,7 +42,7 @@ export function stochasticDither(img: Image, palette: Palette, opts: ResolvedRec
     const ignX = new Float32Array(w);
     for (let x = 0; x < w; x++) ignX[x] = f32(IGN_X * f32(f32(Math.floor(x / scale)) + seedOffsetX));
     for (let y = 0; y < h; y++) {
-      const gy = f32(f32(Math.floor(y / scale)) + seedOffsetY);
+      const gy = f32(f32(Math.floor((y0 + y) / scale)) + seedOffsetY);
       const ignY = f32(IGN_Y * gy);
       for (let x = 0, p = y * w * 4; x < w; x++, p += 4) {
         const alpha = src[p + 3];
@@ -69,7 +70,7 @@ export function stochasticDither(img: Image, palette: Palette, opts: ResolvedRec
   const baseLo = seedLo ^ 0x1c00beef;
   const rng = new SplitMix64(0);
   for (let y = 0; y < h; y++) {
-    reseedRow(rng, baseHi, baseLo, 0xbf58476d, 0x1ce4e5b9, y);
+    reseedRow(rng, baseHi, baseLo, 0xbf58476d, 0x1ce4e5b9, y0 + y);
     for (let x = 0, p = y * w * 4; x < w; x++, p += 4) {
       const alpha = src[p + 3];
       if (alpha === 0) continue;

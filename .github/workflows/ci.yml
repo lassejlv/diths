@@ -232,6 +232,7 @@ jobs:
       - name: Parity of the TypeScript core with the v0.8.1 oracle (Node, Bun, Deno)
         run: |
           node test/parity/run.ts --decode --encode --refs --markdown "$RUNNER_TEMP/parity.md"
+          node test/parity/run.ts --workers 3
           bun test/parity/run.ts --decode --encode
           deno run --allow-read --allow-write test/parity/run.ts --decode --encode
           cat "$RUNNER_TEMP/parity.md" >> "$GITHUB_STEP_SUMMARY"

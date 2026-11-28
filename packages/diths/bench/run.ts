@@ -4,7 +4,7 @@
  * DITH-13's corpus and matrix (scripts/bench/cases.json, corpus from scripts/bench/fetch-corpus.py).
  *
  *   node bench/run.ts --corpus ../../bench-corpus [--dith ../../target/release/dith] [--runs 5]
- *                     [--filter fs-,png] [--markdown bench.md] [--wasm-dir ~/.cache/dith-bench]
+ *                     [--filter fs-,png] [--markdown bench.md] [--wasm-dir ~/.cache/dith-bench] [--workers 4]
  *
  * Two tables, medians of --runs after one warm-up:
  *
@@ -14,7 +14,8 @@
  *    pipeline; wasm and TS have no BMP encoder and skip that step (native's BMP write is a few ms).
  * 2. Engine only: the apply cases on RGBA decoded once by dith's own decoder, so JPEG input works
  *    for every engine. native runs in-process through crates/dith-wasm/examples/native.rs, on one
- *    thread and on all cores; wasm and ts are single-threaded.
+ *    thread and on all cores; wasm and ts are single-threaded, and with --workers N a further
+ *    column runs the TS core with its row-parallel stages on N worker threads.
  *
  * "n/p" is a case the TS core cannot run yet (a feature still throws notPorted); "-" is a command
  * the library has no equivalent for (animate, batch, compare and CLI startup).
@@ -25,7 +26,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { decodePng, encodePng, NOT_PORTED, resolveRecipe, runPipeline, type Image, type ResolvedRecipe } from "../src/core/index.ts";
+import { decodePng, encodePng, NOT_PORTED, resolveRecipe, runPipeline, runPipelineParallel, type Image, type ResolvedRecipe } from "../src/core/index.ts";
+import { threadPool } from "../test/parity/thread-pool.ts";
 
 const args = process.argv.slice(2);
 const opt = (name: string, fallback?: string) => {
@@ -39,6 +41,8 @@ const dith = resolve(opt("--dith", join(root, "target/release/dith"))!);
 const runs = Number(opt("--runs", "5"));
 const filters = opt("--filter", "")!.split(",").filter(Boolean);
 const wasmDir = resolve(opt("--wasm-dir", join(homedir(), ".cache/dith-bench"))!);
+const workerCount = Number(opt("--workers", "0"));
+const pool = workerCount > 0 ? threadPool(workerCount) : undefined;
 const cases: Record<string, string[]> = JSON.parse(readFileSync(join(root, "scripts/bench/cases.json"), "utf8"));
 const work = mkdtempSync(join(tmpdir(), "dith-bench-ts-"));
 const fill = (argv: string[]) => argv.map((a) => a.replaceAll("{C}", corpus).replaceAll("{O}", work));
@@ -151,11 +155,14 @@ for (const [name, template] of applies) {
   const recipe = recipeOf(name, template);
   const w = await time(() => wasm.dither(image, { recipe }));
   const ts = await time(() => runPipeline(image, resolveRecipe(recipe)));
+  const par = pool ? await time(() => runPipelineParallel(image, resolveRecipe(recipe), pool)) : undefined;
   const n = nativeTimes[name];
-  engine.push(`| ${name} | ${image.width}x${image.height} | ${ms(n.one)} | ${ms(n.all)} | ${ms(w)} | ${ms(ts)} | ${ratio(ts, n.one)} | ${ratio(ts, w)} |`);
+  const parCells = pool ? ` ${ms(par)} | ${ratio(par, n.all)} |` : "";
+  engine.push(`| ${name} | ${image.width}x${image.height} | ${ms(n.one)} | ${ms(n.all)} | ${ms(w)} | ${ms(ts)} | ${ratio(ts, n.one)} | ${ratio(ts, w)} |${parCells}`);
   console.error(engine.at(-1));
 }
 rmSync(work, { recursive: true, force: true });
+pool?.close();
 
 const cpu = (() => {
   try {
@@ -175,8 +182,8 @@ const md = [
   "",
   "**Engine only** (preprocess, palette, dither, finalize on decoded RGBA)",
   "",
-  "| case | size | native 1 thread | native all cores | wasm | ts | ts / native 1T | ts / wasm |",
-  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+  `| case | size | native 1 thread | native all cores | wasm | ts | ts / native 1T | ts / wasm |${pool ? ` ts ${pool.size} workers | ts ${pool.size}w / native all |` : ""}`,
+  `| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |${pool ? " ---: | ---: |" : ""}`,
   ...engine,
 ].join("\n");
 console.log(md);
