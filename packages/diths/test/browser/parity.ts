@@ -18,7 +18,7 @@ const source: Source = {
 
 test("the TS core matches the v0.8.1 oracle in the browser", async () => {
   const manifest = await loadManifest(source);
-  const cases = select([...decodeCases(manifest), ...manifest.cases], { tags: ["decode:,input:png,catalog,dither:floyd-steinberg,dither:atkinson,dither:sierra-lite"] });
+  const cases = select([...decodeCases(manifest), ...manifest.cases], { tags: ["decode:,input:png,catalog,dither:floyd-steinberg,dither:atkinson,dither:sierra-lite,generate,inflate,overlay,diff,compare,error,recipe"] });
   const results: Result[] = [];
   for (const c of cases) results.push(await check(source, manifest, c));
   const summary = summarize(results);
