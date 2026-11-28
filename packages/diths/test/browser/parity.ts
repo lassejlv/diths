@@ -5,7 +5,7 @@ import { expect, test } from "vite-plus/test";
 import { check, decodeCases, loadManifest, select, summarize, type Result, type Source } from "../parity/harness.ts";
 
 // Vite serves each oracle file at its own URL; the keys are paths relative to this file.
-const urls = import.meta.glob("../../oracle/**/*.{json,png,jpg,gif,webp,bmp,tiff,svg,txt,kitty}", { query: "?url", import: "default", eager: true }) as Record<string, string>;
+const urls = import.meta.glob("../../oracle/**/*.{json,png,jpg,gif,webp,bmp,tiff,svg,txt,kitty,gpl,hex}", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 const source: Source = {
   async read(path) {
     const url = urls["../../oracle/" + path];
