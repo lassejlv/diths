@@ -49,8 +49,17 @@ export function changedMask(a: Image, b: Image, tolerance: number): Uint8Array {
 /** Pixels that differ at all (every pixel of \`b\` when the sizes differ). */
 export function countChangedPixels(a: Image, b: Image): number {
   if (a.width !== b.width || a.height !== b.height) return b.width * b.height;
+  const pa = a.data;
+  const pb = b.data;
   let n = 0;
-  for (const m of changedMask(a, b, 0)) n += m;
+  if (pa.byteOffset % 4 !== 0 || pb.byteOffset % 4 !== 0) {
+    for (const m of changedMask(a, b, 0)) n += m;
+    return n;
+  }
+  const x = new Uint32Array(pa.buffer, pa.byteOffset, pa.length >> 2);
+  const y = new Uint32Array(pb.buffer, pb.byteOffset, pb.length >> 2);
+  const alpha = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];
+  for (let p = 0; p < x.length; p++) n += +(x[p] !== y[p]) & +(((x[p] | y[p]) & alpha) !== 0);
   return n;
 }
 
