@@ -33,7 +33,8 @@ export interface RecipeOptions {
   noise?: number;
   patternScale?: number;
   patternOffset?: [number, number];
-  seed?: number;
+  /** u64 seed: a number, or a bigint above 2^53. */
+  seed?: number | bigint;
   inkBelow?: number;
   paperAbove?: number;
   inkLines?: number;

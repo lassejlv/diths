@@ -22,9 +22,6 @@ export interface AnimOverlays {
   frames: readonly Image[];
 }
 
-/** Dither options whose seed may exceed 2^53 once boil adds to it (a u64 as bigint). */
-type DitherOptions = Omit<ResolvedRecipe["dither"], "seed"> & { seed: number | bigint };
-
 const C_045 = f32(0.045);
 const C_011 = f32(0.11);
 const C_G0 = f32(0.1);
@@ -125,7 +122,7 @@ export function ditherAnimationFrames(raw: readonly Frame[], recipe: ResolvedRec
   const dithered: Image[] = [];
   for (let i = 0; i < total; i++) {
     const t = sweepT[i];
-    const d: DitherOptions = { ...recipe.dither, pattern_offset: [recipe.dither.pattern_offset[0], recipe.dither.pattern_offset[1]] };
+    const d: ResolvedRecipe["dither"] = { ...recipe.dither, pattern_offset: [recipe.dither.pattern_offset[0], recipe.dither.pattern_offset[1]] };
     if (opts.sweep_bias) d.bias = clamp(sampleFloat(opts.sweep_bias, t), -C_HALF, C_HALF);
     if (opts.sweep_strength) d.strength = clamp(sampleFloat(opts.sweep_strength, t), 0, C_15);
     const tick = Math.floor(i / boilRate);
@@ -141,7 +138,7 @@ export function ditherAnimationFrames(raw: readonly Frame[], recipe: ResolvedRec
       d.pattern_offset = [dx < 0 ? dx + 1024 : dx, dy < 0 ? dy + 1024 : dy];
     }
     const palette = perFrame ? extractAdaptivePalette(preparedOf(i).working, spec.value as number, d.seed) : sharedPalette;
-    const img = ditherImage(preparedOf(i).working, palette, d as ResolvedRecipe["dither"]);
+    const img = ditherImage(preparedOf(i).working, palette, d);
     if (opts.cycle_palette && palette.length >= 2) applyPaletteCycle(img, palette, i, total);
     dithered.push(img);
     framePalettes.push(palette);

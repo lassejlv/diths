@@ -50,7 +50,8 @@ export interface ResolvedRecipe {
     noise: number;
     pattern_scale: number;
     pattern_offset: [number, number];
-    seed: number;
+    /** u64: a number up to 2^53, a bigint above (recipe JSON allows the full u64 range; boil and grain step it in u64). */
+    seed: number | bigint;
     ink_below?: number | null;
     paper_above?: number | null;
     ink_lines?: number | null;

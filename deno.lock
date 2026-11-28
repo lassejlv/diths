@@ -1,0 +1,51 @@
+{
+  "version": "5",
+  "specifiers": {
+    "jsr:@deno/installer-shell-setup@*": "0.3.4"
+  },
+  "jsr": {
+    "@deno/installer-shell-setup@0.3.4": {
+      "integrity": "48665d1a737d487cce6874bc97bba70a5aeffa7053aca3f60df93c6fab8963b4"
+    }
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+        "npm:vite-plus@1.8.0"
+      ],
+      "overrides": {
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+        "vitest": "5.1.1"
+      }
+    },
+    "members": {
+      "apps/playground": {
+        "packageJson": {
+          "dependencies": [
+            "npm:typescript@^7.0.2",
+            "npm:vite-plus@1.8.0"
+          ]
+        }
+      },
+      "packages/diths": {
+        "packageJson": {
+          "dependencies": [
+            "npm:@types/node@^26.6.11",
+            "npm:@vitest/browser-playwright@5.1.1",
+            "npm:miniflare@^4.20260730.0",
+            "npm:playwright@^1.65.1",
+            "npm:tsdown@~0.23.7",
+            "npm:typescript@^7.0.2",
+            "npm:vite-plus@1.8.0",
+            "npm:vite@^5.4.21",
+            "npm:vite@^6.4.6",
+            "npm:vite@^7.3.8",
+            "npm:vite@^8.4.0",
+            "npm:vitest@5.1.1"
+          ]
+        }
+      }
+    }
+  }
+}
