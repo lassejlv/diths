@@ -1,0 +1,23 @@
+{
+  "name": "dith-cli",
+  "version": "0.8.1",
+  "private": true,
+  "description": "The dith command-line tool, rebuilt on the pure-TypeScript diths library and compiled to single-file binaries with Bun.",
+  "bin": {
+    "dith": "./src/main.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "dith": "bun src/main.ts",
+    "build": "bun scripts/build.ts",
+    "oracle": "bun test/oracle.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "diths": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

@@ -9,6 +9,20 @@
         "vite-plus": "1.8.0",
       },
     },
+    "apps/cli": {
+      "name": "dith-cli",
+      "version": "0.8.1",
+      "bin": {
+        "dith": "./src/main.ts",
+      },
+      "dependencies": {
+        "diths": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/node": "^26.6.11",
+        "typescript": "^7.0.2",
+      },
+    },
     "apps/playground": {
       "name": "diths-playground",
       "dependencies": {
@@ -522,6 +536,8 @@
     "dequal": ["dequal@2.0.3", "", {}, "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA=="],
 
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
+
+    "dith-cli": ["dith-cli@workspace:apps/cli"],
 
     "diths": ["diths@workspace:packages/diths"],
 
