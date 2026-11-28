@@ -84,6 +84,37 @@ export async function loadManifest(source: Source): Promise<Manifest> {
   return JSON.parse(new TextDecoder().decode(await source.read("manifest.json")));
 }
 
+/** Formats whose stored reference pixels are exactly what dith encoded, so they can be re-encoded. */
+const LOSSLESS = new Set(["png", "gif", "webp", "bmp", "tiff"]);
+
+/**
+ * Encode-only pseudo-cases: every distinct still image the oracle wrote in a lossless format,
+ * re-encoded from its reference pixels. The encoder must write the same bytes, or at least bytes
+ * that decode to the same pixels. Independent of the pixel pipeline, so encoders can be checked
+ * before every dither path is ported.
+ */
+export function encodeCases(manifest: Manifest): OracleCase[] {
+  const seen = new Set<string>();
+  const out: OracleCase[] = [];
+  for (const c of manifest.cases) {
+    for (const output of c.outputs) {
+      if (!LOSSLESS.has(output.format) || !output.image?.ref || output.image.frames !== 1 || seen.has(output.sha256)) continue;
+      seen.add(output.sha256);
+      const optimize = c.argv.includes("--optimize");
+      out.push({
+        id: "encode/" + c.id + "/" + output.path,
+        tags: ["encode", "format:" + output.format, ...(optimize ? ["optimize"] : [])],
+        argv: optimize ? ["--optimize"] : [],
+        inputs: [],
+        exit: 0,
+        report: null,
+        outputs: [output],
+      });
+    }
+  }
+  return out;
+}
+
 /** Decode-only pseudo-cases: every image fixture must decode to the pixels dith decoded it to. */
 export function decodeCases(manifest: Manifest): OracleCase[] {
   return Object.values(manifest.inputs)

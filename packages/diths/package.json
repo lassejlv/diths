@@ -65,7 +65,7 @@
     "test:vite": "node test/vite.mjs",
     "size": "node scripts/size.mjs",
     "oracle": "node oracle/generate.mjs",
-    "parity": "node test/parity/run.ts --decode --refs",
+    "parity": "node test/parity/run.ts --decode --encode --refs",
     "bench": "node bench/run.ts",
     "prepack": "node scripts/version.mjs && cp ../../LICENSE-MIT ../../LICENSE-APACHE .",
     "prepublishOnly": "npm run wasm && npm run build"

@@ -1,17 +1,18 @@
 /**
  * PNG decode (every colour type, bit depth and Adam7, converted to RGBA8 exactly as dith's
- * `image` crate does) and encode (output.rs PngLayout: indexed at the smallest bit depth when the
+ * image crate does) and encode (output.rs PngLayout: indexed at the smallest bit depth when the
  * image has at most 256 RGBA colours, else RGB or RGBA).
  *
- * Phase 0 compresses with codecs/zlib.ts, so files decode to v0.8.1's pixels but are not
- * byte-identical; thread (b) swaps in the deflate.rs port, the png crate's filters for RGB/RGBA,
- * --optimize (png_optimize.rs) and APNG.
+ * Indexed images are byte-identical to dith v0.8.1 (deflate.ts at the default effort, no filter).
+ * RGB and RGBA images, which v0.8.1 wrote through the png crate and miniz_oxide, use the png
+ * crate's adaptive row filters with deflate.ts, so they decode to the same pixels.
  */
 
 import { DithError } from "../errors.ts";
 import type { Image } from "../types.ts";
 import { crc32 } from "./crc32.ts";
-import { zlibCompress, zlibDecompress } from "./zlib.ts";
+import { EFFORT_DEFAULT, EFFORT_TRIAL, zlibCompress, type Effort } from "./deflate.ts";
+import { zlibDecompress } from "./zlib.ts";
 
 export const PNG_SIGNATURE: Uint8Array = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 
@@ -212,15 +213,19 @@ function bitDepth(layout: PngLayout): number {
   return n <= 2 ? 1 : n <= 4 ? 2 : n <= 16 ? 4 : 8;
 }
 
-function chunk(out: number[] | Uint8Array[], type: string, data: Uint8Array): Uint8Array {
+/** One PNG chunk: length, type, data and CRC. */
+export function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const c = new Uint8Array(12 + data.length);
   const v = new DataView(c.buffer);
   v.setUint32(0, data.length);
   for (let i = 0; i < 4; i++) c[4 + i] = type.charCodeAt(i);
   c.set(data, 8);
   v.setUint32(8 + data.length, crc32(c, 4, 8 + data.length));
-  (out as Uint8Array[]).push(c);
   return c;
+}
+
+function chunk(out: Uint8Array[], type: string, data: Uint8Array): void {
+  out.push(pngChunk(type, data));
 }
 
 /** PNG scanlines with a filter-type 0 byte before each row. */
@@ -292,17 +297,97 @@ export function pngHeader(width: number, height: number, layout: PngLayout): Uin
   return parts;
 }
 
-/** Encode a still image as PNG (output.rs encode_png_bytes' layout; Phase 0 compressor). */
-export function encodePng(img: Image): Uint8Array {
-  const layout = pngLayout([img]);
-  const parts = pngHeader(img.width, img.height, layout);
-  chunk(parts, "IDAT", zlibCompress(pngScanlines(img, layout)));
-  chunk(parts, "IEND", new Uint8Array(0));
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+/** Concatenate byte arrays. */
+export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
+  let n = 0;
+  for (const p of parts) n += p.length;
+  const out = new Uint8Array(n);
   let o = 0;
   for (const p of parts) {
     out.set(p, o);
     o += p.length;
   }
   return out;
+}
+
+/**
+ * The png crate's Filter::Adaptive, in place on scanlines that carry a filter-type byte per row:
+ * each row takes whichever of Up, Sub, Average and Paeth has the smallest sum of |byte as i8|,
+ * the later filter winning ties, stopping at the first that sums to zero.
+ */
+export function adaptiveFilter(scanlines: Uint8Array, stride: number, bpp: number): void {
+  const len = stride - 1;
+  if (len <= 0) return;
+  const rows = scanlines.length / stride;
+  const raw = scanlines.slice();
+  const zero = new Uint8Array(len);
+  let trial = new Uint8Array(len);
+  let best = new Uint8Array(len);
+  for (let y = 0; y < rows; y++) {
+    const cur = y * stride + 1;
+    const prev = (y - 1) * stride + 1;
+    const up = y > 0 ? raw : zero;
+    const u = y > 0 ? prev : 0;
+    let min = Infinity;
+    let choice = 0;
+    for (const filter of [2, 1, 3, 4]) {
+      let sum = 0;
+      for (let x = 0; x < len; x++) {
+        const a = x >= bpp ? raw[cur + x - bpp] : 0;
+        const b = up[u + x];
+        const c = x >= bpp ? up[u + x - bpp] : 0;
+        let predicted: number;
+        if (filter === 2) predicted = b;
+        else if (filter === 1) predicted = a;
+        else if (filter === 3) predicted = (a + b) >> 1;
+        else {
+          const p = a + b - c;
+          const pa = Math.abs(p - a);
+          const pb = Math.abs(p - b);
+          const pc = Math.abs(p - c);
+          predicted = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        }
+        const v = (raw[cur + x] - predicted) & 255;
+        trial[x] = v;
+        sum += v < 128 ? v : 256 - v;
+      }
+      if (sum <= min) {
+        min = sum;
+        choice = filter;
+        const t = best;
+        best = trial;
+        trial = t;
+        if (sum === 0) break;
+      }
+    }
+    scanlines[cur - 1] = choice;
+    scanlines.set(best, cur);
+  }
+}
+
+/** Bytes per complete pixel for the png crate's filters. */
+function filterBpp(layout: PngLayout): number {
+  return layout.kind === "rgba" ? 4 : layout.kind === "rgb" ? 3 : 1;
+}
+
+/** Filtered PNG scanlines for img: unfiltered for indexed layouts, adaptive for RGB and RGBA. */
+export function pngImageData(img: Image, layout: PngLayout): Uint8Array {
+  const scanlines = pngScanlines(img, layout);
+  if (layout.kind !== "indexed") adaptiveFilter(scanlines, scanlines.length / Math.max(img.height, 1), filterBpp(layout));
+  return scanlines;
+}
+
+/** output.rs encode_png_bytes: the smallest exact PNG layout, compressed with deflate.ts. */
+export function encodePng(img: Image, effort: Effort = EFFORT_DEFAULT): Uint8Array {
+  const layout = pngLayout([img]);
+  const data = pngImageData(img, layout);
+  const parts = pngHeader(img.width, img.height, layout);
+  chunk(parts, "IDAT", zlibCompress(data, data.length / Math.max(img.height, 1), effort));
+  chunk(parts, "IEND", new Uint8Array(0));
+  return concatBytes(parts);
+}
+
+/** output.rs encode_fast_png_bytes: the same layout with cheap DEFLATE settings, for terminal previews. */
+export function encodeFastPng(img: Image): Uint8Array {
+  return encodePng(img, EFFORT_TRIAL);
 }

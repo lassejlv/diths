@@ -7,6 +7,7 @@
  *   node test/parity/run.ts --tag dither: --tag colorspace:srgb   tag groups AND, commas OR
  *   node test/parity/run.ts --grep preset/manga --verbose     id substrings; list every result
  *   node test/parity/run.ts --decode                          also check every input fixture decodes
+ *   node test/parity/run.ts --encode                          also re-encode every lossless output from its reference pixels
  *   node test/parity/run.ts --refs                            check every stored reference decodes to its hash
  *   node test/parity/run.ts --markdown summary.md             write a summary table
  *
@@ -15,7 +16,7 @@
  */
 
 import { readFile, writeFile } from "node:fs/promises";
-import { check, decodeCases, loadManifest, referencePixels, select, summarize, type Result, type Source } from "./harness.ts";
+import { check, decodeCases, encodeCases, loadManifest, referencePixels, select, summarize, type Result, type Source } from "./harness.ts";
 
 const args = process.argv.slice(2);
 const all = (flag: string) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
@@ -29,7 +30,11 @@ if (args.includes("--refs")) {
   for (const image of unique) await referencePixels(source, image);
   console.log(`${unique.length} reference images decode to their recorded hashes`);
 }
-const pool = [...(args.includes("--decode") || all("--tag").some((t) => t.startsWith("decode")) ? decodeCases(manifest) : []), ...manifest.cases];
+const pool = [
+  ...(args.includes("--decode") || all("--tag").some((t) => t.startsWith("decode")) ? decodeCases(manifest) : []),
+  ...(args.includes("--encode") || all("--tag").some((t) => t.startsWith("encode")) ? encodeCases(manifest) : []),
+  ...manifest.cases,
+];
 const cases = select(pool, { tags: all("--tag"), grep: all("--grep") });
 const started = performance.now();
 const results: Result[] = [];
@@ -44,6 +49,8 @@ if (sized.length) {
   const ours = sized.reduce((n, r) => n + r.sizes![0].bytes, 0);
   const theirs = sized.reduce((n, r) => n + r.sizes![0].oracle, 0);
   lines.push(`encoded size vs v0.8.1 over ${sized.length} cases: ${((ours / theirs) * 100).toFixed(1)}% (${ours} vs ${theirs} bytes)`);
+  const identical = sized.filter((r) => r.checks.includes("bytes")).length;
+  lines.push(`byte-identical to v0.8.1: ${identical} of ${sized.length} encoded outputs`);
 }
 for (const r of results.filter((r) => r.status === "fail").slice(0, 50)) lines.push(`  FAIL ${r.id}: ${r.detail}`);
 if (args.includes("--verbose")) for (const r of results.filter((r) => r.status !== "fail")) lines.push(`  ${r.status.toUpperCase()} ${r.id}${r.feature ? ` (${r.feature})` : ` [${r.checks.join(", ")}]`}`);
