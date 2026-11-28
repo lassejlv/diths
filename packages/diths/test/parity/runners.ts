@@ -8,6 +8,10 @@
 import { ALGORITHMS, DEFAULT_RECIPE, DithError, GENERATORS, listPresets, NOT_PORTED, notPorted, OUTPUT_FORMATS, Palette, PALETTE_CATALOG, PARAMETER_RANGES, planDimensions, presetSummaryRecord, RECIPE_FLOATS, recipeToJson, resolvePalette, renderGenerate, resolveGenerate, resolveRecipe, resolveRecipeOptions, runPipeline, toJson, type GenerateCommandOptions, type Image, type PipelineAssets, type PipelineOutput, type RecipeOptions, type ResolvedRecipe } from "../../src/core/index.ts";
 import { encodeApng } from "../../src/core/codecs/apng.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
+import { compareSource, composeContactSheet, renderCompare, resolveCompare, variantFileName, type CompareOptions } from "../../src/core/compare.ts";
+import { changedMask, diffFromMask, highlightChanges } from "../../src/core/diff.ts";
+import { loadInflateShape } from "../../src/core/generate/inflate.ts";
+import { inspectImage } from "../../src/core/inspect.ts";
 import { parseArgv, type ParsedArgv } from "./argv.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
 
@@ -26,11 +30,12 @@ export function decodeInput(source: Source, name: string): Promise<Image> {
   return img;
 }
 
-/** The files a recipe names, read from oracle/inputs (recipes name them as "{in}/brand.gpl"). */
+/** The files a recipe names, read from oracle/inputs (recipes name them as "{in}/brand.gpl"), and its decoded overlay layers. */
 async function recipeAssets(source: Source, recipe: ResolvedRecipe): Promise<PipelineAssets> {
-  if (recipe.palette.mode !== "file") return {};
+  const overlays = await overlayImages(source, recipe);
+  if (recipe.palette.mode !== "file") return { overlays };
   const bytes = await source.read("inputs/" + recipe.palette.value.replace("{in}/", ""));
-  return { paletteFile: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
+  return { paletteFile: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes), overlays };
 }
 
 function merge(base: unknown, delta: unknown): unknown {
@@ -45,7 +50,7 @@ export function caseRecipe(manifest: Manifest, c: OracleCase): ResolvedRecipe {
   return resolveRecipe(merge(manifest.default_recipe, c.recipe) as ResolvedRecipe);
 }
 
-function same(a: unknown, b: unknown, what: string): void {
+export function same(a: unknown, b: unknown, what: string): void {
   const x = typeof a === "string" ? a : JSON.stringify(a);
   const y = typeof b === "string" ? b : JSON.stringify(b);
   if (x !== y) {
@@ -58,7 +63,7 @@ function same(a: unknown, b: unknown, what: string): void {
 const inPath = (path: string) => path.replace("{in}/", "");
 
 /** A case's argv as core options; a `--recipe` file is read in as JSON text, as the CLI reads it. */
-async function caseOptions(source: Source, argv: readonly string[]): Promise<ParsedArgv> {
+export async function caseOptions(source: Source, argv: readonly string[]): Promise<ParsedArgv> {
   const parsed = parseArgv(argv);
   const recipe = parsed.options.recipe;
   if (typeof recipe === "string") {
@@ -68,15 +73,20 @@ async function caseOptions(source: Source, argv: readonly string[]): Promise<Par
   return parsed;
 }
 
+/** The decoded overlay layers of a recipe (SVG layers rasterize in the browser only). */
+function overlayImages(source: Source, recipe: ResolvedRecipe): Promise<Image[]> {
+  return Promise.all((recipe.overlay?.layers ?? []).map((path) => (path.endsWith(".svg") ? notPorted("input:svg") : decodeInput(source, inPath(path)))));
+}
+
 /** Our resolved recipe against the one the oracle recorded, as the CLI prints them. */
-function checkRecipe(manifest: Manifest, c: OracleCase, recipe: ResolvedRecipe, result: Result): void {
+export function checkRecipe(manifest: Manifest, c: OracleCase, recipe: ResolvedRecipe, result: Result): void {
   if (c.recipe === undefined) return;
   same(recipeToJson(recipe), recipeToJson(caseRecipe(manifest, c)), "recipe");
   result.checks.push("recipe");
 }
 
 /** An error case: running it must throw the CLI's error envelope. */
-async function expectError(c: OracleCase, run: () => Promise<void>, result: Result): Promise<void> {
+export async function expectError(c: OracleCase, run: () => Promise<void>, result: Result): Promise<void> {
   const want = c.report as Record<string, unknown>;
   // File system and argument-parser errors (opening inputs, clap usage) belong to apps/cli.
   if (want.code === "RUNTIME_ERROR" || want.code === "CLI_USAGE_ERROR") notPorted("cli");
@@ -114,7 +124,7 @@ function checkDryRun(c: OracleCase, recipe: ResolvedRecipe, assets: PipelineAsse
  * Check encoded bytes against an oracle output: the same bytes, or (for image formats) bytes that
  * decode to the same pixels the oracle's file decodes to.
  */
-async function checkEncoded(source: Source, output: OracleOutput, format: OutputFormatId, bytes: Uint8Array, result: Result): Promise<void> {
+export async function checkEncoded(source: Source, output: OracleOutput, format: OutputFormatId, bytes: Uint8Array, result: Result): Promise<void> {
   result.sizes = [{ format, bytes: bytes.length, oracle: output.bytes }];
   if ((await sha256(bytes)) === output.sha256) {
     result.checks.push("bytes");
@@ -233,7 +243,6 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
     const assets = await recipeAssets(source, recipe);
     const src = await decodeInput(source, inPath(positionals[0]));
     if (options.dryRun) return checkDryRun(c, recipe, assets, src.width, src.height, result);
-    if (recipe.overlay) notPorted("overlay");
     await checkRender(source, c, recipe, runPipeline(src, recipe, assets), result);
   };
   return c.exit !== 0 ? expectError(c, run, result) : run();
@@ -246,11 +255,105 @@ async function runGenerate(source: Source, manifest: Manifest, c: OracleCase, re
     checkRecipe(manifest, c, recipe, result);
     const assets = await recipeAssets(source, recipe);
     if (options.dryRun) return checkDryRun(c, recipe, assets, gen.width, gen.height, result);
-    if (gen.pattern === "inflate") notPorted("inflate");
-    if (recipe.overlay) notPorted("overlay");
+    if (gen.pattern === "inflate") {
+      const o = options as GenerateCommandOptions;
+      const load = (path: string) => (path.endsWith(".svg") ? notPorted("input:svg") : decodeInput(source, inPath(path)));
+      const shapes = await Promise.all(o.shape!.map(load));
+      const paint = o.paint ? await load(o.paint) : null;
+      gen.shape = loadInflateShape(shapes, o.shapeChannel ?? "alpha", paint, gen.width, gen.height, o.shape![0]);
+    }
     await checkRender(source, c, recipe, renderGenerate(gen, recipe, assets), result);
   };
   return c.exit !== 0 ? expectError(c, run, result) : run();
+}
+
+async function runCompare(source: Source, c: OracleCase, result: Result): Promise<void> {
+  const { positionals, options } = await caseOptions(source, c.argv);
+  const o = options as CompareOptions;
+  const input = positionals[0];
+  const { base, variants } = resolveCompare(o, input !== undefined);
+  const src = input !== undefined ? await decodeInput(source, inPath(input)) : compareSource(o, base);
+  const rendered = renderCompare(src, variants, o.tileMaxDim ?? 360);
+  const sheetOut = options.output as string | undefined;
+  const outDir = options.outDir as string | undefined;
+  const sheet = sheetOut ? composeContactSheet(rendered.map((v) => ({ label: v.label, image: v.output.image })), o.columns ?? null, !o.light) : null;
+  const files = rendered.map((v) => (outDir ? outDir + "/" + variantFileName(v.label, v.recipe.export.format ?? "png") : null));
+  const report = {
+    status: "ok",
+    dry_run: false,
+    source: input ?? "generate:" + (o.pattern ?? "sphere"),
+    sheet_output: sheetOut ?? null,
+    sheet_dimensions: sheet ? [sheet.width, sheet.height] : [0, 0],
+    out_dir: outDir ?? null,
+    variants: rendered.map((v, i) => ({ label: v.label, algorithm: v.recipe.dither.algorithm, palette: v.output.palette.name, preset: v.recipe.preset, file: files[i] })),
+  };
+  same(report, c.report, "report");
+  result.checks.push("report");
+  for (const output of c.outputs) {
+    const path = "{out}/" + output.path;
+    const i = files.indexOf(path);
+    const img = path === sheetOut ? sheet! : i >= 0 ? rendered[i].output.image : null;
+    if (!img) throw new Mismatch(`no image for output ${output.path}`);
+    const format = formatFromPath(output.path);
+    const exportOptions = path === sheetOut ? { ...DEFAULT_RECIPE.export, optimize: base.export.optimize } : rendered[i].recipe.export;
+    await checkEncoded(source, output, format, encodeImage(img, format, exportOptions), result);
+  }
+}
+
+/** `dith batch`: the recipe once, then every input through the pipeline into `<stem><suffix>.<format>`. */
+async function runBatch(source: Source, c: OracleCase, result: Result): Promise<void> {
+  const { positionals, options } = await caseOptions(source, c.argv);
+  const recipe = resolveRecipeOptions(options as RecipeOptions);
+  if (recipe.palette.mode === "builtin") Palette.byName(recipe.palette.value);
+  const format = (recipe.export.format ?? "png") as OutputFormatId;
+  const outDir = options.outDir as string;
+  const suffix = (options.suffix as string | undefined) ?? "-dithered";
+  const items = [];
+  for (const input of positionals) {
+    const name = input.slice(input.lastIndexOf("/") + 1);
+    const stem = name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : name;
+    const output = `${outDir}/${stem}${suffix}.${format}`;
+    const out = runPipeline(await decodeInput(source, inPath(input)), recipe);
+    const bytes = encodeImage(out.image, format, recipe.export);
+    const oracle = c.outputs.find((o) => "{out}/" + o.path === output);
+    if (!oracle) throw new Mismatch(`the oracle wrote no ${output}`);
+    if (oracle.image && STORES_PIXELS_EXACTLY.has(format)) {
+      const diff = await comparePixels(source, oracle.image, out.image.width, out.image.height, out.image.data);
+      if (diff) throw new Mismatch(`${output}: ${diff}`);
+    }
+    await checkEncoded(source, oracle, format, bytes, result);
+    const exact = (await sha256(bytes)) === oracle.sha256;
+    items.push({ input, output, status: "ok", output_dimensions: [out.image.width, out.image.height], bytes_written: exact ? bytes.length : oracle.bytes });
+  }
+  same({ status: "ok", dry_run: false, out_dir: outDir, total: items.length, succeeded: items.length, failed: 0, items }, c.report, "report");
+  result.checks.push("report");
+}
+
+async function runInspect(source: Source, c: OracleCase, result: Result): Promise<void> {
+  const { positionals, options } = parseArgv(c.argv);
+  const path = positionals[0];
+  if (path.endsWith(".svg")) notPorted("input:svg");
+  const bytes = await source.read("inputs/" + inPath(path));
+  same(inspectImage(bytes, path, (options.colorsCount as number | undefined) ?? 6), c.report, "report");
+  result.checks.push("report");
+}
+
+async function runDiff(source: Source, c: OracleCase, result: Result): Promise<void> {
+  const { positionals, options } = parseArgv(c.argv);
+  const tolerance = (options.tolerance as number | undefined) ?? 0;
+  const output = options.output as string | undefined;
+  if (options.frames) notPorted("animate:decode");
+  const [a, b] = positionals;
+  const [imgA, imgB] = await Promise.all([decodeInput(source, inPath(a)), decodeInput(source, inPath(b))]);
+  const mask = changedMask(imgA, imgB, tolerance);
+  if (output) {
+    const highlight = highlightChanges(imgB, mask);
+    const diff = await comparePixels(source, c.outputs[0].image!, highlight.width, highlight.height, highlight.data);
+    if (diff) throw new Mismatch(diff);
+    await checkEncoded(source, c.outputs[0], "png", encodeImage(highlight, "png", DEFAULT_RECIPE.export), result);
+  }
+  same({ status: "ok", mode: "images", dry_run: false, a, b, tolerance, output, ...diffFromMask(imgB.width, imgB.height, mask) }, c.report, "report");
+  result.checks.push("report");
 }
 
 export async function run(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
@@ -262,5 +365,9 @@ export async function run(source: Source, manifest: Manifest, c: OracleCase, res
   if (command === "list" || command === "capabilities") return runCatalog(c, result);
   if (command === "apply") return runApply(source, manifest, c, result);
   if (command === "generate") return runGenerate(source, manifest, c, result);
+  if (command === "diff") return runDiff(source, c, result);
+  if (command === "compare") return runCompare(source, c, result);
+  if (command === "batch") return runBatch(source, c, result);
+  if (command === "inspect") return runInspect(source, c, result);
   notPorted(command);
 }

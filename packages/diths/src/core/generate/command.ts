@@ -9,6 +9,7 @@ import { displayF32, f32 } from "../math/f32.ts";
 import { runPipeline, type PipelineAssets, type PipelineOutput } from "../pipeline.ts";
 import type { ResolvedRecipe } from "../types.ts";
 import { generatePattern, PATTERNS, type GenerateOptions, type InflateParams, type Pattern } from "./index.ts";
+import type { ShapeChannel } from "./inflate.ts";
 
 /** `dith generate` flags: the recipe flags plus canvas, pattern and inflate flags, camelCased. */
 export interface GenerateCommandOptions extends RecipeOptions {
@@ -27,8 +28,10 @@ export interface GenerateCommandOptions extends RecipeOptions {
   ambient?: number;
   blend?: number;
   groundShadow?: number;
-  /** Inflate shape files (`--shape`, repeatable); the host loads them. */
+  /** Inflate shape files (`--shape`, repeatable); the host loads them (see loadInflateShape). */
   shape?: readonly string[];
+  /** Which channel marks a shape's filled area. Default `alpha`. */
+  shapeChannel?: ShapeChannel;
   /** Inflate surface paint file (`--paint`). */
   paint?: string;
 }
@@ -92,7 +95,7 @@ export function resolveGenerate(pattern: string, o: GenerateCommandOptions, ctx:
   return { recipe, source };
 }
 
-/** Draw the pattern and run the pipeline on it (`assets`: the files the recipe names). */
+/** Draw the pattern and run the pipeline on it (`assets`: the files the recipe names, decoded overlays included). */
 export function renderGenerate(source: GenerateOptions, recipe: ResolvedRecipe, assets?: PipelineAssets): PipelineOutput {
   return runPipeline(generatePattern(source), recipe, assets);
 }

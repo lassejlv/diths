@@ -5,10 +5,11 @@
 
 import { toHex } from "./color.ts";
 import { ditherImage } from "./dither/index.ts";
-import { DithError, notPorted, validation } from "./errors.ts";
+import { DithError, validation } from "./errors.ts";
 import { displayF32, f32 } from "./math/f32.ts";
 import { extractAdaptivePalette } from "./palette/adaptive.ts";
 import { Palette } from "./palette/palette.ts";
+import { applyOverlays } from "./overlay.ts";
 import { finalizeImage, prepare } from "./preprocess/index.ts";
 import type { ColorUsage, Image, ResolvedRecipe } from "./types.ts";
 
@@ -26,6 +27,8 @@ export interface PipelineOutput {
 export interface PipelineAssets {
   /** Text of the palette file a `{ mode: "file" }` recipe names: UTF-8, keeping any BOM. */
   paletteFile?: string;
+  /** The decoded image of each `recipe.overlay.layers` entry, in order (SVG layers rasterized by the host). */
+  overlays?: readonly Image[];
 }
 
 const C = { s: f32(1.5), b: f32(0.5), g0: f32(0.1) };
@@ -81,7 +84,7 @@ export function runPipeline(src: Image, recipe: ResolvedRecipe, assets?: Pipelin
   const palette = resolvePalette(recipe, prepared.working, assets);
   const dithered = ditherImage(prepared.working, palette, recipe.dither);
   const image = finalizeImage(dithered, prepared, recipe.preprocess);
-  if (recipe.overlay != null) notPorted("overlay");
+  if (recipe.overlay) applyOverlays(image, recipe.overlay, assets?.overlays ?? [], palette, recipe.preprocess.pixel_size);
   return {
     image,
     palette,

@@ -9,7 +9,7 @@
 
 import { GENERATORS } from "../catalog.ts";
 import { floatToU8, linearToOklab, linearToSrgbF32, SRGB_TO_LINEAR } from "../color.ts";
-import { notPorted } from "../errors.ts";
+import { defaultDisc, inflateTones, type InflateShape } from "./inflate.ts";
 import { cos, exp, powf, powi, sin } from "../math/detmath.ts";
 import { clamp, f32, round } from "../math/f32.ts";
 import { SplitMix64 } from "../math/splitmix.ts";
@@ -54,8 +54,8 @@ export interface GenerateOptions {
   /** Motion travel scale, clamped to [0, 4]. */
   motion_amplitude: number;
   inflate: InflateParams;
-  /** inflate.rs InflateShape for the inflate pattern (a centred disc when absent); owned by the inflate port. */
-  shape?: unknown;
+  /** inflate.rs InflateShape for the inflate pattern (a centred disc when absent or another size). */
+  shape?: InflateShape;
 }
 
 /** impl Default for GenerateOptions. */
@@ -243,11 +243,11 @@ export function generatePattern(opts: GenerateOptions): Image {
     case "checkerboard":
       renderCheckerboard(out, w, h, frequency, phase, amp, stops);
       break;
-    case "inflate":
-      // Seam for the inflate.rs port: tones = inflate_tones(opts.shape at w x h, else
-      // InflateShape::default_disc(w, h), angle, phase, amp, opts.inflate); then
-      // renderTones(out, stops, tones) and fall through to the return below.
-      return notPorted("inflate");
+    case "inflate": {
+      const shape = opts.shape && opts.shape.width === w && opts.shape.height === h ? opts.shape : defaultDisc(w, h);
+      renderTones(out, stops, inflateTones(shape, angle, phase, amp, opts.inflate));
+      break;
+    }
     default:
       throw new TypeError("unknown pattern '" + String((opts as { pattern: unknown }).pattern) + "'");
   }

@@ -178,6 +178,13 @@ export function resolveRecipeOptions(o: RecipeOptions, ctx: ResolveOptions = {})
   return recipe;
 }
 
+/** DitherFlags::apply_ink_overrides: explicit --ink-below, --paper-above and --ink-lines win. */
+export function applyInkOptions(recipe: ResolvedRecipe, o: Pick<RecipeOptions, "inkBelow" | "paperAbove" | "inkLines">): void {
+  if (o.inkBelow !== undefined) recipe.dither.ink_below = f32(o.inkBelow);
+  if (o.paperAbove !== undefined) recipe.dither.paper_above = f32(o.paperAbove);
+  if (o.inkLines !== undefined) recipe.dither.ink_lines = f32(o.inkLines);
+}
+
 /** OverlayFlags::apply: explicit layers replace the recipe's, colour and alpha override it. */
 export function applyOverlayOptions(recipe: ResolvedRecipe, o: Pick<RecipeOptions, "overlay" | "overlayColor" | "overlayAlpha">): void {
   if (o.overlay === undefined && o.overlayColor === undefined && o.overlayAlpha === undefined) return;
