@@ -1,6 +1,6 @@
 // A .wasm URL that serves something else (a 404 page, a dev server's index.html fallback) must
 // fail as a DithError that says where to look, and a later init() must be free to try again.
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { DithError, init } from "../../dist/index.js";
 
 test("init({ wasm }) with a URL that is not a .wasm file", async () => {

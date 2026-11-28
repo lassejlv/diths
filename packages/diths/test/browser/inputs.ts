@@ -1,6 +1,6 @@
 // Browser image sources that cannot be read: each must fail as a DithError that names the source,
 // keeps the browser's own error as `cause` and says what to check.
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { DithError, dither, init } from "../../dist/index.js";
 
 await init();

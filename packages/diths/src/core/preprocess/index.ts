@@ -1,0 +1,97 @@
+/**
+ * Port of crates/dith-core/src/preprocess.rs. Phase 0 ports the size planning and the identity path
+ * (no resize, filters or tone changes) plus the post-dither alpha modes; every other step throws
+ * notPorted for thread (a).
+ */
+
+import { notPorted } from "../errors.ts";
+import { asU32, f32, round } from "../math/f32.ts";
+import type { Image, ResolvedRecipe } from "../types.ts";
+
+export type PreprocessOptions = ResolvedRecipe["preprocess"];
+
+/** The image to dither plus the size the result is scaled back to (`pixel_size`). */
+export interface PreparedImage {
+  working: Image;
+  finalWidth: number;
+  finalHeight: number;
+}
+
+const C_001 = f32(0.01);
+const C_1E4 = f32(1e-4);
+
+/** preprocess.rs plan_dimensions: the output size for a source size. */
+export function planDimensions(srcW: number, srcH: number, opts: PreprocessOptions): [number, number] {
+  let w = Math.max(srcW, 1);
+  let h = Math.max(srcH, 1);
+  const scaled = (v: number, ratio: number) => asU32(Math.max(round(f32(f32(v) * ratio)), 1));
+  if (opts.scale != null) {
+    const s = Math.min(Math.max(opts.scale, C_001), 16);
+    w = scaled(w, s);
+    h = scaled(h, s);
+  }
+  const { width: tw, height: th } = opts;
+  if (tw != null && th != null) {
+    if (opts.fit === "contain") {
+      const ratio = Math.min(f32(f32(tw) / f32(w)), f32(f32(th) / f32(h)));
+      w = scaled(w, ratio);
+      h = scaled(h, ratio);
+    } else {
+      w = Math.max(tw, 1);
+      h = Math.max(th, 1);
+    }
+  } else if (tw != null) {
+    const ratio = f32(f32(tw) / f32(w));
+    w = Math.max(tw, 1);
+    h = scaled(h, ratio);
+  } else if (th != null) {
+    const ratio = f32(f32(th) / f32(h));
+    h = Math.max(th, 1);
+    w = scaled(w, ratio);
+  }
+  if (opts.max_dim != null) {
+    const maxD = Math.max(opts.max_dim, 1);
+    const longest = Math.max(w, h);
+    if (longest > maxD) {
+      const ratio = f32(f32(maxD) / f32(longest));
+      w = scaled(w, ratio);
+      h = scaled(h, ratio);
+    }
+  }
+  return [Math.max(w, 1), Math.max(h, 1)];
+}
+
+/** preprocess.rs prepare: resize, pixel-size downscale, flatten, blur, sharpen, levels, tone. */
+export function prepare(src: Image, opts: PreprocessOptions): PreparedImage {
+  const [finalWidth, finalHeight] = planDimensions(src.width, src.height, opts);
+  if (finalWidth !== src.width || finalHeight !== src.height) notPorted("resize");
+  if (Math.max(opts.pixel_size, 1) > 1) notPorted("resize:pixel-size");
+  if (opts.alpha_mode === "flatten") notPorted("alpha:flatten");
+  if (opts.blur > C_001) notPorted("blur");
+  if (opts.sharpen > C_001) notPorted("blur:sharpen");
+  if (opts.auto_levels) notPorted("tone:auto-levels");
+  const tonal = Math.abs(opts.brightness) > C_1E4 || Math.abs(opts.contrast) > C_1E4 || Math.abs(f32(opts.gamma - 1)) > C_1E4 || Math.abs(f32(opts.saturation - 1)) > C_1E4 || opts.grayscale || opts.invert;
+  if (tonal) notPorted("tone");
+  return { working: src, finalWidth, finalHeight };
+}
+
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/** preprocess.rs finalize_image: post-dither alpha mode, then the nearest-neighbour upscale. */
+export function finalizeImage(dithered: Image, prepared: PreparedImage, opts: PreprocessOptions): Image {
+  const px = dithered.data;
+  if (opts.alpha_mode === "threshold") {
+    for (let i = 3; i < px.length; i += 4) px[i] = px[i] >= 128 ? 255 : 0;
+  } else if (opts.alpha_mode === "dither") {
+    const { width, height } = dithered;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4 + 3;
+        const threshold = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+        px[i] = f32(px[i] / 255) >= threshold ? 255 : 0;
+      }
+    }
+  }
+  if (dithered.width !== prepared.finalWidth || dithered.height !== prepared.finalHeight) notPorted("resize:pixel-size");
+  return dithered;
+}

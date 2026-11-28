@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { dither, generate, init, type Generator } from "../dist/index.js";
 import { cases, input, platformExact, sha256 } from "./fixtures.ts";
 

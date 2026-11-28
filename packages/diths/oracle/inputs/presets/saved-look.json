@@ -1,0 +1,59 @@
+{
+  "id": "saved-look",
+  "name": "Saved Look",
+  "description": "Saved local preset (bayer4, gameboy)",
+  "tags": [],
+  "recipe": {
+    "preset": "saved-look",
+    "palette": {
+      "mode": "builtin",
+      "value": "gameboy"
+    },
+    "dither": {
+      "algorithm": "bayer4",
+      "color_space": "oklab",
+      "strength": 1.0,
+      "serpentine": false,
+      "bias": 0.0,
+      "noise": 0.0,
+      "pattern_scale": 1,
+      "pattern_offset": [
+        0,
+        0
+      ],
+      "seed": 42
+    },
+    "preprocess": {
+      "width": null,
+      "height": null,
+      "max_dim": null,
+      "scale": null,
+      "fit": "contain",
+      "pixel_size": 2,
+      "brightness": 0.0,
+      "contrast": 0.15,
+      "gamma": 1.0,
+      "saturation": 1.0,
+      "sharpen": 0.25,
+      "blur": 0.0,
+      "auto_levels": true,
+      "grayscale": true,
+      "invert": false,
+      "alpha_mode": "preserve",
+      "background": {
+        "r": 255,
+        "g": 255,
+        "b": 255
+      }
+    },
+    "export": {
+      "format": null,
+      "svg_shape": "rect",
+      "svg_skip_bg": false,
+      "text_width": null,
+      "view_cols": null,
+      "view_rows": null,
+      "optimize": false
+    }
+  }
+}

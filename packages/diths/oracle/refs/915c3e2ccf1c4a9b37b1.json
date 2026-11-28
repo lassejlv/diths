@@ -1,0 +1,59 @@
+{
+  "id": "riso-copy",
+  "name": "Riso Copy",
+  "description": "Saved local preset (stucki, risograph-blue)",
+  "tags": [],
+  "recipe": {
+    "preset": "riso-copy",
+    "palette": {
+      "mode": "builtin",
+      "value": "risograph-blue"
+    },
+    "dither": {
+      "algorithm": "stucki",
+      "color_space": "oklab",
+      "strength": 1.0,
+      "serpentine": true,
+      "bias": 0.0,
+      "noise": 0.0,
+      "pattern_scale": 1,
+      "pattern_offset": [
+        0,
+        0
+      ],
+      "seed": 42
+    },
+    "preprocess": {
+      "width": null,
+      "height": null,
+      "max_dim": null,
+      "scale": null,
+      "fit": "contain",
+      "pixel_size": 1,
+      "brightness": 0.0,
+      "contrast": 0.1,
+      "gamma": 1.0,
+      "saturation": 1.0,
+      "sharpen": 0.35,
+      "blur": 0.0,
+      "auto_levels": true,
+      "grayscale": true,
+      "invert": false,
+      "alpha_mode": "preserve",
+      "background": {
+        "r": 255,
+        "g": 255,
+        "b": 255
+      }
+    },
+    "export": {
+      "format": null,
+      "svg_shape": "rect",
+      "svg_skip_bg": false,
+      "text_width": null,
+      "view_cols": null,
+      "view_rows": null,
+      "optimize": false
+    }
+  }
+}

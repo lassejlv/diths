@@ -3,3 +3,5 @@
 /bench-corpus
 /examples/cat-icon/out/
 /crates/dith-wasm/pkg/
+node_modules/
+/apps/playground/dist/
