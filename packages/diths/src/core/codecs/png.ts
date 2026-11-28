@@ -12,6 +12,7 @@ import { DithError } from "../errors.ts";
 import type { Image } from "../types.ts";
 import { crc32 } from "./crc32.ts";
 import { EFFORT_DEFAULT, EFFORT_TRIAL, zlibCompress, type Effort } from "./deflate.ts";
+import { recompressMax } from "./png-optimize.ts";
 import { zlibDecompress } from "./zlib.ts";
 
 /** image's default Limits::max_alloc. */
@@ -397,4 +398,24 @@ export function encodePng(img: Image, effort: Effort = EFFORT_DEFAULT): Uint8Arr
 /** output.rs encode_fast_png_bytes: the same layout with cheap DEFLATE settings, for terminal previews. */
 export function encodeFastPng(img: Image): Uint8Array {
   return encodePng(img, EFFORT_TRIAL);
+}
+
+/**
+ * output.rs encode_optimized_png_bytes (--optimize): the same layout, with the palette order and
+ * filter strategy searched and the image data compressed at high effort. Decodes to the same
+ * pixels as dith v0.8.1's file.
+ */
+export function encodeOptimizedPng(img: Image): Uint8Array {
+  const layout = pngLayout([img]);
+  const lines = pngScanlines(img, layout);
+  const stride = img.height ? lines.length / img.height : 0;
+  const rowLen = Math.max(stride - 1, 0);
+  const raw = new Uint8Array(rowLen * img.height);
+  for (let y = 0; y < img.height; y++) raw.set(lines.subarray(y * stride + 1, (y + 1) * stride), y * rowLen);
+  const indexed = layout.kind === "indexed";
+  const result = recompressMax([{ raw, rowLen, width: img.width }], indexed ? layout.palette : null, bitDepth(layout), indexed ? 1 : filterBpp(layout));
+  const parts = pngHeader(img.width, img.height, result.palette ? { kind: "indexed", palette: result.palette } : layout);
+  chunk(parts, "IDAT", result.zlib[0]);
+  chunk(parts, "IEND", new Uint8Array(0));
+  return concatBytes(parts);
 }

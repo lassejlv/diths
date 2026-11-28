@@ -13,7 +13,7 @@ import { decodeBmp } from "./bmp-decode.ts";
 import { encodeJpeg } from "./jpeg.ts";
 import { decodeJpeg } from "./jpeg-decode.ts";
 import { renderKitty } from "./kitty.ts";
-import { decodePng, encodePng, isPng } from "./png.ts";
+import { decodePng, encodeOptimizedPng, encodePng, isPng } from "./png.ts";
 import { renderSvg } from "./svg.ts";
 import { renderAscii, renderBraille } from "./text.ts";
 import { encodeTiff } from "./tiff.ts";
@@ -76,7 +76,7 @@ export function isTextFormat(format: OutputFormatId): boolean {
 export function encodeImage(img: Image, format: OutputFormatId, options: ExportOptions, env: EncodeEnvironment = {}): Uint8Array {
   switch (format) {
     case "png":
-      return options.optimize ? notPorted("optimize") : encodePng(img);
+      return options.optimize ? encodeOptimizedPng(img) : encodePng(img);
     case "bmp":
       return encodeBmp(img);
     case "jpeg":
