@@ -10,8 +10,9 @@ export { linearToOklab, oklabToLinear, parseHex, SRGB_TO_LINEAR, srgbF32ToLinear
 export { ditherImage } from "./dither/index.ts";
 export { NOT_PORTED, notPorted } from "./errors.ts";
 export * as detmath from "./math/detmath.ts";
+export { extractAdaptivePalette, extractAdaptivePaletteFromFrames } from "./palette/adaptive.ts";
 export { Palette } from "./palette/palette.ts";
-export { colorHistogram, runPipeline, validateRecipe, type PipelineOutput } from "./pipeline.ts";
+export { colorHistogram, resolvePalette, runPipeline, validateRecipe, type PipelineAssets, type PipelineOutput } from "./pipeline.ts";
 export { finalizeImage, planDimensions, prepare } from "./preprocess/index.ts";
 export { resolveRecipe } from "./recipe.ts";
 export { newImage, type Frame, type Image, type PaletteSpec, type ResolvedRecipe } from "./types.ts";

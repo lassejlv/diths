@@ -4,7 +4,7 @@
  * extend one) when a port makes a command runnable: everything not covered throws notPorted.
  */
 
-import { ALGORITHMS, DEFAULT_RECIPE, GENERATORS, OUTPUT_FORMATS, PALETTE_CATALOG, PARAMETER_RANGES, PRESETS, notPorted, resolveRecipe, runPipeline, type Image, type ResolvedRecipe } from "../../src/core/index.ts";
+import { ALGORITHMS, DEFAULT_RECIPE, GENERATORS, OUTPUT_FORMATS, PALETTE_CATALOG, PARAMETER_RANGES, PRESETS, notPorted, resolveRecipe, runPipeline, type Image, type PipelineAssets, type ResolvedRecipe } from "../../src/core/index.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
 
@@ -21,6 +21,13 @@ export function decodeInput(source: Source, name: string): Promise<Image> {
     decoded.set(name, img);
   }
   return img;
+}
+
+/** The files a recipe names, read from oracle/inputs (recipes name them as "{in}/brand.gpl"). */
+async function recipeAssets(source: Source, recipe: ResolvedRecipe): Promise<PipelineAssets> {
+  if (recipe.palette.mode !== "file") return {};
+  const bytes = await source.read("inputs/" + recipe.palette.value.replace("{in}/", ""));
+  return { paletteFile: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
 }
 
 function merge(base: unknown, delta: unknown): unknown {
@@ -114,7 +121,7 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
   if (c.argv.some((a) => a === "--overlay")) notPorted("overlay");
   const src = await decodeInput(source, c.argv[1].replace("{in}/", ""));
   const recipe = caseRecipe(manifest, c);
-  const out = runPipeline(src, recipe);
+  const out = runPipeline(src, recipe, await recipeAssets(source, recipe));
   const output = c.outputs[0];
   const format = (recipe.export.format as OutputFormatId | null) ?? formatFromPath(output.path);
   if (output.image && STORES_PIXELS_EXACTLY.has(format)) {
@@ -126,6 +133,7 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
   same([out.sourceWidth, out.sourceHeight], report.source_dimensions, "source_dimensions");
   same([out.workingWidth, out.workingHeight], report.working_dimensions, "working_dimensions");
   same([out.image.width, out.image.height], report.output_dimensions, "output_dimensions");
+  if (report.palette_name) same(out.palette.name, report.palette_name, "palette_name");
   if (report.palette_colors) same(out.palette.hexColors(), report.palette_colors, "palette_colors");
   same(out.histogram.map((u) => u.hex + ":" + u.pixels), report.color_usage, "color_usage");
   result.checks.push("report");
