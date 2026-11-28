@@ -1,6 +1,6 @@
 /**
  * SVG input: every SVG the CLI reads (input images, overlays, inflate shapes and paint) goes through
- * these two functions. packages/diths gains a pure-TypeScript rasterizer (DITH-30); until it lands they
+ * these functions. packages/diths gains a pure-TypeScript rasterizer (DITH-30); until it lands they
  * fail with a clear error, and switching over is a change to this file only.
  */
 
@@ -15,6 +15,11 @@ export function svgSize(_bytes: Uint8Array): [number, number] {
 
 /** svg::rasterize: the SVG drawn at exactly width x height, keeping transparency. */
 export function rasterizeSvg(_bytes: Uint8Array, _width: number, _height: number): Image {
+  throw new Error(NOT_YET);
+}
+
+/** svg::rasterize_parts: each top-level element (looking through single-child groups) on its own width x height canvas, in document order. */
+export function rasterizeSvgParts(_bytes: Uint8Array, _width: number, _height: number): Image[] {
   throw new Error(NOT_YET);
 }
 

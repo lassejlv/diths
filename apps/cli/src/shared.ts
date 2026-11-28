@@ -110,8 +110,11 @@ function readSvg(path: string): Uint8Array {
   }
 }
 
-/** image::open: the format comes from the extension, then the bytes decode. Errors are the image crate's wording. */
-function decodeFile(path: string, context: string, plan?: Plan): Image {
+/**
+ * image::open: the format comes from the extension, then the bytes decode. Errors are the image
+ * crate's wording after `label`, the anyhow context (`opening input image '<path>'`).
+ */
+export function decodeFile(path: string, label: string, plan?: Plan): Image {
   if (isSvgPath(path)) {
     const bytes = readSvg(path);
     try {
@@ -124,32 +127,32 @@ function decodeFile(path: string, context: string, plan?: Plan): Image {
   try {
     bytes = readFileSync(path);
   } catch (err) {
-    throw ioError(`${context} '${path}'`, err);
+    throw ioError(label, err);
   }
   const ext = extension(path);
-  if (ext === undefined) throw new RuntimeError(`${context} '${path}': The image format could not be determined`);
+  if (ext === undefined) throw new RuntimeError(`${label}: The image format could not be determined`);
   const format = IMAGE_EXTENSIONS[ext.toLowerCase()];
   if (!format) {
     const other = OTHER_IMAGE_EXTENSIONS[ext.toLowerCase()];
     throw new RuntimeError(
-      `${context} '${path}': ${other ? `The image format ${other} is not supported` : `The file extension \`.${JSON.stringify(ext)}\` was not recognized as an image format`}`,
+      `${label}: ${other ? `The image format ${other} is not supported` : `The file extension \`.${JSON.stringify(ext)}\` was not recognized as an image format`}`,
     );
   }
   try {
     return decodeImage(bytes);
   } catch (err) {
-    throw new RuntimeError(`${context} '${path}': Format error decoding ${format}: ${(err as Error).message}`);
+    throw new RuntimeError(`${label}: Format error decoding ${format}: ${(err as Error).message}`);
   }
 }
 
 /** input::load_image: an image file (`-` is a file name here, not stdin). SVGs rasterize at the size `plan` asks for. */
 export function loadImage(path: string, plan?: Plan): Image {
-  return decodeFile(path, "opening input image", plan);
+  return decodeFile(path, `opening input image '${path}'`, plan);
 }
 
 /** load_input_image: an image file, or `-` for image bytes on stdin. SVGs rasterize at the size `plan` asks for. */
 export function loadInputImage(path: string, plan?: Plan): Image {
-  if (path !== "-") return decodeFile(path, "opening input image", plan);
+  if (path !== "-") return decodeFile(path, `opening input image '${path}'`, plan);
   let bytes: Uint8Array;
   try {
     bytes = readStdin();
@@ -187,7 +190,7 @@ export function imageDimensions(path: string): [number, number] {
       throw new RuntimeError(`reading the size of '${path}': ${(err as Error).message}`);
     }
   }
-  const img = decodeFile(path, "reading dimensions of");
+  const img = decodeFile(path, `reading dimensions of '${path}'`);
   return [img.width, img.height];
 }
 

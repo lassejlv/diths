@@ -101,14 +101,16 @@ export interface ResolveFlags {
   allowStdinRecipe: boolean;
   /** A procedural source: a preset's photo preparation is dropped. */
   procedural?: boolean;
+  /** The command has OverlayFlags (apply, generate, animate), so every overlay layer is checked up front. Default true. */
+  overlays?: boolean;
 }
 
-/** resolve_recipe_for plus OverlayFlags::apply: the validated recipe the flags describe. */
+/** resolve_recipe_for plus OverlayFlags::apply (unless `overlays: false`): the validated recipe the flags describe. */
 export function resolveFlags(m: Matches, ctx: ResolveFlags): ResolvedRecipe {
   const o = recipeOptions(m);
   const path = m.get<string>("recipe");
   if (path !== undefined) o.recipe = recipeText(path, ctx.allowStdinRecipe);
   const recipe = resolveRecipeOptions(o, { procedural: ctx.procedural, presets: o.preset !== undefined ? presetFiles() : [] });
-  for (const layer of recipe.overlay?.layers ?? []) checkAsset("overlay", layer);
+  if (ctx.overlays !== false) for (const layer of recipe.overlay?.layers ?? []) checkAsset("overlay", layer);
   return recipe;
 }
