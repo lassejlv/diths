@@ -71,29 +71,121 @@ export function round(v: number): number {
 }
 
 /**
- * The shortest decimal digits that read back as this f32 (what Rust's `{}` and serde_json/ryu
- * print), as [digits, exponent] with value = 0.digits * 10^exponent.
+ * The shortest decimal `c * 10^p` that reads back as the float `mant * 2^exp` (IEEE round-half-even
+ * parsing, so the interval ends count when `mant` is even), and of those the closest. Exact ties go to
+ * an even `c` in Schubfach/zmij (serde_json) and ECMAScript's Number::toString, and up in Rust's `{}`
+ * (`tieUp`). `lowerTight` marks the bottom of a binade, whose lower neighbour is half as far away.
  */
-function shortestF32(x: number): [string, number] {
-  for (let p = 1; p <= 9; p++) {
-    const s = x.toExponential(p - 1);
-    if (Math.fround(Number(s)) === x) {
-      const [mant, exp] = s.split("e");
-      return [mant.replace(".", "").replace(/0+$/, "") || "0", Number(exp) + 1];
-    }
+function shortest(mant: bigint, exp: number, lowerTight: boolean, tieUp: boolean): [string, number] {
+  const even = (mant & 1n) === 0n;
+  let lo = 4n * mant - (lowerTight ? 1n : 2n);
+  let v = 4n * mant;
+  let hi = 4n * mant + 2n;
+  let den = 1n;
+  if (exp - 2 >= 0) {
+    const m = 1n << BigInt(exp - 2);
+    lo *= m;
+    v *= m;
+    hi *= m;
+  } else {
+    den = 1n << BigInt(2 - exp);
   }
-  const s = x.toExponential(8);
-  return [s.split("e")[0].replace(".", ""), Number(s.split("e")[1]) + 1];
+  for (let p = Math.floor(Math.log10(Number(mant)) + exp * Math.LOG10E * Math.LN2) + 2; ; p--) {
+    const s = 10n ** BigInt(Math.abs(p));
+    const d = p >= 0 ? den * s : den;
+    const L = p >= 0 ? lo : lo * s;
+    const H = p >= 0 ? hi : hi * s;
+    const cmin = even ? (L + d - 1n) / d : L / d + 1n;
+    const cmax = even ? H / d : (H + d - 1n) / d - 1n;
+    if (cmin > cmax) continue;
+    const V = p >= 0 ? v : v * s;
+    const f = V / d;
+    const r2 = 2n * (V - f * d);
+    let c = r2 < d ? f : r2 > d || tieUp ? f + 1n : (f & 1n) === 0n ? f : f + 1n;
+    if (c < cmin) c = cmin;
+    if (c > cmax) c = cmax;
+    let digits = c.toString();
+    let q = p;
+    while (digits.length > 1 && digits.endsWith("0")) {
+      digits = digits.slice(0, -1);
+      q++;
+    }
+    return [digits, q];
+  }
+}
+
+/** Shortest round-trip digits of an f32 value (non-zero, finite): value = digits * 10^p. */
+function f32Shortest(x: number, tieUp: boolean): [string, number] {
+  const bits = f32Bits(x) & 0x7fffffff;
+  const e = bits >>> 23;
+  const m = bits & 0x7fffff;
+  return e === 0 ? shortest(BigInt(m), -149, false, tieUp) : shortest(BigInt(m | 0x800000), e - 150, m === 0 && e > 1, tieUp);
+}
+
+/** Shortest round-trip digits of an f64 value (non-zero, finite): value = digits * 10^p. */
+function f64Shortest(x: number, tieUp: boolean): [string, number] {
+  const hi = f64Hi(x) & 0x7fffffff;
+  const e = hi >>> 20;
+  const m = (BigInt(hi & 0xfffff) << 32n) | BigInt(f64Lo(x));
+  return e === 0 ? shortest(m, -1074, false, tieUp) : shortest(m | (1n << 52n), e - 1075, m === 0n && e > 1, tieUp);
+}
+
+/** Digits and the power of ten of the first digit. */
+function sci(x: number, single: boolean, tieUp: boolean): [string, number] {
+  const [digits, p] = single ? f32Shortest(Math.abs(x), tieUp) : f64Shortest(Math.abs(x), tieUp);
+  return [digits, digits.length - 1 + p];
+}
+
+function fixed(digits: string, e: number): string {
+  if (e < 0) return "0." + "0".repeat(-e - 1) + digits;
+  if (digits.length <= e + 1) return digits + "0".repeat(e + 1 - digits.length);
+  return digits.slice(0, e + 1) + "." + digits.slice(e + 1);
+}
+
+function display(x: number, single: boolean): string {
+  if (Number.isNaN(x)) return "NaN";
+  if (!Number.isFinite(x)) return x > 0 ? "inf" : "-inf";
+  if (x === 0) return Object.is(x, -0) ? "-0" : "0";
+  const [digits, e] = sci(x, single, true);
+  return (x < 0 ? "-" : "") + fixed(digits, e);
 }
 
 /** An f32 the way Rust's `Display` prints it: shortest round-trip digits, never an exponent ("2", "0.1", "0.0000001"). */
 export function displayF32(x: number): string {
-  if (Number.isNaN(x)) return "NaN";
-  if (!Number.isFinite(x)) return x > 0 ? "inf" : "-inf";
-  if (x === 0) return Object.is(x, -0) ? "-0" : "0";
+  return display(x, true);
+}
+
+/** An f64 the way Rust's `Display` prints it. */
+export function displayF64(x: number): string {
+  return display(x, false);
+}
+
+function json(x: number, single: boolean): string {
+  if (!Number.isFinite(x)) return "null";
+  if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
+  const [digits, e] = sci(x, single, false);
   const sign = x < 0 ? "-" : "";
-  const [digits, exp] = shortestF32(Math.abs(x));
-  if (exp <= 0) return sign + "0." + "0".repeat(-exp) + digits;
-  if (exp >= digits.length) return sign + digits + "0".repeat(exp - digits.length);
-  return sign + digits.slice(0, exp) + "." + digits.slice(exp);
+  if (e >= (single ? -6 : -5) && e <= (single ? 12 : 15)) {
+    const text = fixed(digits, e);
+    return sign + (text.includes(".") ? text : text + ".0");
+  }
+  return sign + digits[0] + (digits.length > 1 ? "." + digits.slice(1) : "") + "e" + (e < 0 ? "-" : "+") + Math.abs(e);
+}
+
+/** An f32 as serde_json 1.0.154 writes it (zmij): `1.0`, `0.15`, `1e-7`, `1e+13`; NaN and infinities as `null`. */
+export function jsonF32(x: number): string {
+  return json(x, true);
+}
+
+/** An f64 as serde_json 1.0.154 writes it (zmij): fixed notation for exponents -5..=15. */
+export function jsonF64(x: number): string {
+  return json(x, false);
+}
+
+/**
+ * An f32 as JSON readers see it after serde_json printed it: its shortest decimal parsed as an f64
+ * (0.15f32 becomes 0.15, not 0.15000000596046448). Reports and recipes hold f32 fields this way.
+ */
+export function f32ToJsonNumber(x: number): number {
+  return Number.isFinite(x) ? Number(jsonF32(x)) : x;
 }

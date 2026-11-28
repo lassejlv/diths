@@ -1,12 +1,14 @@
 /**
- * How each oracle case runs on the TS core. Cases are dith CLI invocations; until a TS CLI exists
- * the runners call the core directly with the resolved recipe the oracle recorded. Add a runner (or
- * extend one) when a port makes a command runnable: everything not covered throws notPorted.
+ * How each oracle case runs on the TS core. Cases are dith CLI invocations; until apps/cli exists
+ * the runners parse the argv into the core's options (argv.ts), resolve the recipe through the core
+ * and check it against the recipe the oracle recorded, then render. Add a runner (or extend one)
+ * when a port makes a command runnable: everything not covered throws notPorted.
  */
 
-import { ALGORITHMS, DEFAULT_RECIPE, GENERATORS, OUTPUT_FORMATS, PALETTE_CATALOG, PARAMETER_RANGES, PRESETS, notPorted, resolveRecipe, runPipeline, type Image, type PipelineAssets, type ResolvedRecipe } from "../../src/core/index.ts";
+import { ALGORITHMS, DEFAULT_RECIPE, DithError, GENERATORS, listPresets, NOT_PORTED, notPorted, OUTPUT_FORMATS, Palette, PALETTE_CATALOG, PARAMETER_RANGES, planDimensions, presetSummaryRecord, RECIPE_FLOATS, recipeToJson, resolvePalette, resolveRecipe, resolveRecipeOptions, runPipeline, toJson, type Image, type PipelineAssets, type PipelineOutput, type RecipeOptions, type ResolvedRecipe } from "../../src/core/index.ts";
 import { encodeApng } from "../../src/core/codecs/apng.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
+import { parseArgv, type ParsedArgv } from "./argv.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
 
 /** A parity failure: the harness reports its message without a stack. */
@@ -44,8 +46,8 @@ export function caseRecipe(manifest: Manifest, c: OracleCase): ResolvedRecipe {
 }
 
 function same(a: unknown, b: unknown, what: string): void {
-  const x = JSON.stringify(a);
-  const y = JSON.stringify(b);
+  const x = typeof a === "string" ? a : JSON.stringify(a);
+  const y = typeof b === "string" ? b : JSON.stringify(b);
   if (x !== y) {
     let i = 0;
     while (i < x.length && x[i] === y[i]) i++;
@@ -53,11 +55,59 @@ function same(a: unknown, b: unknown, what: string): void {
   }
 }
 
-async function runDecode(source: Source, c: OracleCase, result: Result): Promise<void> {
-  const img = await decodeInput(source, c.inputs[0]);
-  const diff = await comparePixels(source, c.outputs[0].image!, img.width, img.height, img.data);
-  if (diff) throw new Mismatch(diff);
-  result.checks.push("decode");
+const inPath = (path: string) => path.replace("{in}/", "");
+
+/** A case's argv as core options; a `--recipe` file is read in as JSON text, as the CLI reads it. */
+async function caseOptions(source: Source, argv: readonly string[]): Promise<ParsedArgv> {
+  const parsed = parseArgv(argv);
+  const recipe = parsed.options.recipe;
+  if (typeof recipe === "string") {
+    if (recipe === "-") notPorted("cli");
+    parsed.options.recipe = new TextDecoder().decode(await source.read("inputs/" + inPath(recipe)));
+  }
+  return parsed;
+}
+
+/** Our resolved recipe against the one the oracle recorded, as the CLI prints them. */
+function checkRecipe(manifest: Manifest, c: OracleCase, recipe: ResolvedRecipe, result: Result): void {
+  if (c.recipe === undefined) return;
+  same(recipeToJson(recipe), recipeToJson(caseRecipe(manifest, c)), "recipe");
+  result.checks.push("recipe");
+}
+
+/** An error case: running it must throw the CLI's error envelope. */
+async function expectError(c: OracleCase, run: () => Promise<void>, result: Result): Promise<void> {
+  const want = c.report as Record<string, unknown>;
+  // File system and argument-parser errors (opening inputs, clap usage) belong to apps/cli.
+  if (want.code === "RUNTIME_ERROR" || want.code === "CLI_USAGE_ERROR") notPorted("cli");
+  try {
+    await run();
+  } catch (err) {
+    if ((err as DithError)?.code === NOT_PORTED || !(err instanceof DithError)) throw err;
+    same(err.toJSON(), want, "error");
+    result.checks.push("error");
+    return;
+  }
+  throw new Mismatch(`expected ${String(want.code)}, but the case ran`);
+}
+
+/** palette_spec_label: how a dry run names the palette. */
+function paletteLabel(recipe: ResolvedRecipe): string {
+  const p = recipe.palette;
+  return p.mode === "builtin" ? p.value : p.mode === "colors" ? `custom(${p.value.length} colors)` : p.mode === "file" ? `file:${p.value}` : `auto-${p.value}`;
+}
+
+/** A dry run's report: the planned dimensions, after checking a static palette resolves. */
+function checkDryRun(c: OracleCase, recipe: ResolvedRecipe, assets: PipelineAssets, srcW: number, srcH: number, result: Result): void {
+  if (recipe.palette.mode !== "adaptive") resolvePalette(recipe, undefined, assets);
+  const [w, h] = planDimensions(srcW, srcH, recipe.preprocess);
+  const ps = Math.max(recipe.preprocess.pixel_size, 1);
+  const report = c.report ?? {};
+  same([srcW, srcH], report.source_dimensions, "source_dimensions");
+  same([Math.max(Math.floor(w / ps), 1), Math.max(Math.floor(h / ps), 1)], report.working_dimensions, "working_dimensions");
+  same([w, h], report.output_dimensions, "output_dimensions");
+  same(paletteLabel(recipe), report.palette_name, "palette_name");
+  result.checks.push("dry-run");
 }
 
 /**
@@ -125,21 +175,6 @@ async function runEncode(source: Source, manifest: Manifest, c: OracleCase, resu
   await checkEncoded(source, output, output.format as OutputFormatId, encodeImage(img, output.format as OutputFormatId, options), result);
 }
 
-async function runCatalog(c: OracleCase, result: Result): Promise<void> {
-  const report = c.report as unknown;
-  if (c.argv[0] === "list") {
-    const ours = { algorithms: ALGORITHMS, palettes: PALETTE_CATALOG, presets: PRESETS, generators: GENERATORS, formats: OUTPUT_FORMATS }[c.argv[1]];
-    same(ours, report, c.argv[1] + " catalog");
-  } else {
-    const caps = report as Record<string, unknown>;
-    same(DEFAULT_RECIPE, caps.default_recipe, "default_recipe");
-    same(PARAMETER_RANGES, caps.parameter_ranges, "parameter_ranges");
-    same(ALGORITHMS, caps.algorithms, "algorithms");
-    same(PRESETS, caps.presets, "presets");
-  }
-  result.checks.push("catalog");
-}
-
 /**
  * Formats whose files hold the pipeline's pixels exactly, so the oracle's decoded output is the
  * pipeline output. GIF keeps 1-bit alpha and JPEG is lossy: their pixels are checked through the
@@ -147,13 +182,8 @@ async function runCatalog(c: OracleCase, result: Result): Promise<void> {
  */
 const STORES_PIXELS_EXACTLY = new Set<OutputFormatId>(["png", "webp", "bmp", "tiff"]);
 
-async function runApply(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
-  if (c.exit !== 0) notPorted("options:errors");
-  if (!c.outputs.length) notPorted("recipe:dry-run");
-  if (c.argv.some((a) => a === "--overlay")) notPorted("overlay");
-  const src = await decodeInput(source, c.argv[1].replace("{in}/", ""));
-  const recipe = caseRecipe(manifest, c);
-  const out = runPipeline(src, recipe, await recipeAssets(source, recipe));
+/** A rendered still against the oracle's pixels and report, then the encoded file. */
+async function checkRender(source: Source, c: OracleCase, recipe: ResolvedRecipe, out: PipelineOutput, result: Result): Promise<void> {
   const output = c.outputs[0];
   const format = (recipe.export.format as OutputFormatId | null) ?? formatFromPath(output.path);
   if (output.image && STORES_PIXELS_EXACTLY.has(format)) {
@@ -170,6 +200,43 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
   same(out.histogram.map((u) => u.hex + ":" + u.pixels), report.color_usage, "color_usage");
   result.checks.push("report");
   await checkEncoded(source, output, format, encodeImage(out.image, format, recipe.export), result);
+}
+
+async function runDecode(source: Source, c: OracleCase, result: Result): Promise<void> {
+  const img = await decodeInput(source, c.inputs[0]);
+  const diff = await comparePixels(source, c.outputs[0].image!, img.width, img.height, img.data);
+  if (diff) throw new Mismatch(diff);
+  result.checks.push("decode");
+}
+
+async function runCatalog(c: OracleCase, result: Result): Promise<void> {
+  const report = c.report as unknown;
+  const presets = listPresets().map((p) => JSON.parse(toJson(presetSummaryRecord(p), RECIPE_FLOATS, false)));
+  if (c.argv[0] === "list") {
+    const ours = { algorithms: ALGORITHMS, palettes: PALETTE_CATALOG, presets, generators: GENERATORS, formats: OUTPUT_FORMATS }[c.argv[1]];
+    same(ours, report, c.argv[1] + " catalog");
+  } else {
+    const caps = report as Record<string, unknown>;
+    same(DEFAULT_RECIPE, caps.default_recipe, "default_recipe");
+    same(PARAMETER_RANGES, caps.parameter_ranges, "parameter_ranges");
+    same(ALGORITHMS, caps.algorithms, "algorithms");
+    same(presets, caps.presets, "presets");
+  }
+  result.checks.push("catalog");
+}
+
+async function runApply(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
+  const { positionals, options } = await caseOptions(source, c.argv);
+  const run = async () => {
+    const recipe = resolveRecipeOptions(options as RecipeOptions);
+    checkRecipe(manifest, c, recipe, result);
+    const assets = await recipeAssets(source, recipe);
+    const src = await decodeInput(source, inPath(positionals[0]));
+    if (options.dryRun) return checkDryRun(c, recipe, assets, src.width, src.height, result);
+    if (recipe.overlay) notPorted("overlay");
+    await checkRender(source, c, recipe, runPipeline(src, recipe, assets), result);
+  };
+  return c.exit !== 0 ? expectError(c, run, result) : run();
 }
 
 export async function run(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
