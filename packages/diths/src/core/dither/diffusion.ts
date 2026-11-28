@@ -4,12 +4,12 @@
  * f32 values receive each error in the same order as Rust's, so every sum has the same bits.
  */
 
-import { SRGB_TO_LINEAR } from "../color.ts";
 import { f32, f32Bits } from "../math/f32.ts";
 import { SplitMix64 } from "../math/splitmix.ts";
 import type { Palette } from "../palette/palette.ts";
-import type { ColorSpace, Image, ResolvedRecipe } from "../types.ts";
+import type { Image, ResolvedRecipe } from "../types.ts";
 import { newImage } from "../types.ts";
+import { paletteBytes, workTable } from "./shared.ts";
 
 /** `same`: weights for 1, 2, ... pixels ahead; `next`/`after`: [dx, weight] taps one and two rows down. */
 export interface Kernel {
@@ -30,30 +30,23 @@ export const KERNELS: Record<string, Kernel> = {
   "sierra-lite": { same: [2], next: [[-1, 1], [0, 1]], after: [], divisor: 4 },
 };
 
-const PAD = 2;
+/** Columns of padding on each side of a working row, so edge taps land in cells nothing reads. */
+export const ROW_PAD = 2;
 const ONE_BITS = f32Bits(1);
 const NOISE_MIN = f32(1e-5);
 
-function loadRow(src: Uint8Array, width: number, height: number, space: ColorSpace, y: number, row: Float32Array): void {
+/**
+ * DiffusionRows::load: reset `row` to the working-space values of source row `y` (through
+ * `table`, see workTable); past the last row it is left as a scratch target.
+ */
+export function loadRow(src: Uint8Array, width: number, height: number, table: Float32Array, y: number, row: Float32Array): void {
   if (y >= height) return;
   row.fill(0);
-  const base = y * width * 4;
-  for (let x = 0, o = PAD * 3; x < width; x++, o += 3) {
-    const p = base + x * 4;
-    if (space === "srgb") {
-      row[o] = src[p] / 255;
-      row[o + 1] = src[p + 1] / 255;
-      row[o + 2] = src[p + 2] / 255;
-    } else {
-      row[o] = SRGB_TO_LINEAR[src[p]];
-      row[o + 1] = SRGB_TO_LINEAR[src[p + 1]];
-      row[o + 2] = SRGB_TO_LINEAR[src[p + 2]];
-    }
+  for (let p = y * width * 4, o = ROW_PAD * 3, end = p + width * 4; p < end; p += 4, o += 3) {
+    row[o] = table[src[p]];
+    row[o + 1] = table[src[p + 1]];
+    row[o + 2] = table[src[p + 2]];
   }
-}
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 export function diffuseKernel(img: Image, palette: Palette, opts: ResolvedRecipe["dither"], kernel: Kernel): Image {
@@ -61,28 +54,36 @@ export function diffuseKernel(img: Image, palette: Palette, opts: ResolvedRecipe
   const out = newImage(w, h);
   const dst = out.data;
   const divisor = kernel.divisor;
-  const same = kernel.same.map((weight) => f32(weight / divisor));
-  const next = kernel.next.map(([dx, weight]) => [dx, f32(weight / divisor)]);
-  const after = kernel.after.map(([dx, weight]) => [dx, f32(weight / divisor)]);
+  const same = Float64Array.from(kernel.same, (weight) => f32(weight / divisor));
+  // Taps one and two rows down as element offsets in a working row (left to right) and f32 weights.
+  const nextCount = kernel.next.length;
+  const nextOffset = Int32Array.from(kernel.next, ([dx]) => dx * 3);
+  const nextWeight = Float64Array.from(kernel.next, ([, weight]) => f32(weight / divisor));
+  const afterCount = kernel.after.length;
+  const afterOffset = Int32Array.from(kernel.after, ([dx]) => dx * 3);
+  const afterWeight = Float64Array.from(kernel.after, ([, weight]) => f32(weight / divisor));
+  const sameCount = same.length;
+  const same0 = same[0];
   const strength = Math.min(Math.max(opts.strength, 0), 1.5);
   const unitStrength = f32Bits(strength) === ONE_BITS;
   const bias = Math.min(Math.max(opts.bias, -0.5), 0.5);
   const noise = Math.min(Math.max(opts.noise, 0), 0.5);
+  const noisy = noise > NOISE_MIN;
   const rng = new SplitMix64(opts.seed, 0xd174e800, 0x12345678);
   const space = opts.color_space;
+  const table = workTable(space);
   const matcher = palette.matcher(space);
   const work = palette.workColors(space);
-  const rgb = palette.colors;
-  const rowLen = (w + 2 * PAD) * 3;
+  const rgb = paletteBytes(palette);
+  const rowLen = (w + 2 * ROW_PAD) * 3;
   let cur = new Float32Array(rowLen);
   let nxt = new Float32Array(rowLen);
   let aft = new Float32Array(rowLen);
-  loadRow(src, w, h, space, 0, cur);
-  loadRow(src, w, h, space, 1, nxt);
-  const same0 = same[0];
+  loadRow(src, w, h, table, 0, cur);
+  loadRow(src, w, h, table, 1, nxt);
 
   for (let y = 0; y < h; y++) {
-    loadRow(src, w, h, space, y + 2, aft);
+    loadRow(src, w, h, table, y + 2, aft);
     const reverse = opts.serpentine && y % 2 === 1;
     const dir = reverse ? -1 : 1;
     const rowBase = y * w * 4;
@@ -97,37 +98,36 @@ export function diffuseKernel(img: Image, palette: Palette, opts: ResolvedRecipe
         a0 = a1 = a2 = 0;
         continue;
       }
-      const i = x + PAD;
-      const o = i * 3;
+      const o = (x + ROW_PAD) * 3;
       const b0 = f32(cur[o] + a0);
       const b1 = f32(cur[o + 1] + a1);
       const b2 = f32(cur[o + 2] + a2);
       let s0: number;
       let s1: number;
       let s2: number;
-      if (noise > NOISE_MIN) {
+      if (noisy) {
         const jitter = f32(f32(rng.nextF32() - 0.5) * noise);
-        s0 = clamp01(f32(f32(b0 + bias) + jitter));
-        s1 = clamp01(f32(f32(b1 + bias) + jitter));
-        s2 = clamp01(f32(f32(b2 + bias) + jitter));
+        s0 = f32(f32(b0 + bias) + jitter);
+        s1 = f32(f32(b1 + bias) + jitter);
+        s2 = f32(f32(b2 + bias) + jitter);
       } else if (bias === 0) {
-        s0 = clamp01(b0);
-        s1 = clamp01(b1);
-        s2 = clamp01(b2);
+        s0 = b0;
+        s1 = b1;
+        s2 = b2;
       } else {
-        s0 = clamp01(f32(b0 + bias));
-        s1 = clamp01(f32(b1 + bias));
-        s2 = clamp01(f32(b2 + bias));
+        s0 = f32(b0 + bias);
+        s1 = f32(b1 + bias);
+        s2 = f32(b2 + bias);
       }
-      const idx = matcher.nearest(s0, s1, s2);
-      const c = rgb[idx];
-      dst[p] = c.r;
-      dst[p + 1] = c.g;
-      dst[p + 2] = c.b;
+      const idx = matcher.nearest(s0 < 0 ? 0 : s0 > 1 ? 1 : s0, s1 < 0 ? 0 : s1 > 1 ? 1 : s1, s2 < 0 ? 0 : s2 > 1 ? 1 : s2);
+      const c = idx * 3;
+      dst[p] = rgb[c];
+      dst[p + 1] = rgb[c + 1];
+      dst[p + 2] = rgb[c + 2];
       dst[p + 3] = alpha;
-      let e0 = f32(b0 - work[idx * 3]);
-      let e1 = f32(b1 - work[idx * 3 + 1]);
-      let e2 = f32(b2 - work[idx * 3 + 2]);
+      let e0 = f32(b0 - work[c]);
+      let e1 = f32(b1 - work[c + 1]);
+      let e2 = f32(b2 - work[c + 2]);
       if (!unitStrength) {
         e0 = f32(e0 * strength);
         e1 = f32(e1 * strength);
@@ -136,23 +136,23 @@ export function diffuseKernel(img: Image, palette: Palette, opts: ResolvedRecipe
       a0 = f32(e0 * same0);
       a1 = f32(e1 * same0);
       a2 = f32(e2 * same0);
-      for (let d = 1; d < same.length; d++) {
-        const n = (i + (d + 1) * dir) * 3;
+      for (let d = 1; d < sameCount; d++) {
+        const n = o + (d + 1) * dir * 3;
         const f = same[d];
         cur[n] = f32(cur[n] + f32(e0 * f));
         cur[n + 1] = f32(cur[n + 1] + f32(e1 * f));
         cur[n + 2] = f32(cur[n + 2] + f32(e2 * f));
       }
-      for (let t = 0; t < next.length; t++) {
-        const n = (i + next[t][0] * dir) * 3;
-        const f = next[t][1];
+      for (let t = 0; t < nextCount; t++) {
+        const n = o + nextOffset[t] * dir;
+        const f = nextWeight[t];
         nxt[n] = f32(nxt[n] + f32(e0 * f));
         nxt[n + 1] = f32(nxt[n + 1] + f32(e1 * f));
         nxt[n + 2] = f32(nxt[n + 2] + f32(e2 * f));
       }
-      for (let t = 0; t < after.length; t++) {
-        const n = (i + after[t][0] * dir) * 3;
-        const f = after[t][1];
+      for (let t = 0; t < afterCount; t++) {
+        const n = o + afterOffset[t] * dir;
+        const f = afterWeight[t];
         aft[n] = f32(aft[n] + f32(e0 * f));
         aft[n + 1] = f32(aft[n + 1] + f32(e1 * f));
         aft[n + 2] = f32(aft[n + 2] + f32(e2 * f));

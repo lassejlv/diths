@@ -10,7 +10,7 @@ import { DithError } from "../errors.ts";
 import { cbrt } from "../math/detmath.ts";
 import { asU8, f32 } from "../math/f32.ts";
 import type { ColorSpace, Rgb } from "../types.ts";
-import { type Matcher, ScanMatcher } from "./nearest.ts";
+import { Matcher } from "./nearest.ts";
 
 const BUILTIN_IDS = [...BUILTIN_PALETTES.map((p) => p.id), "gray4", "gray8", "gray16", "rgb332", "web216"];
 
@@ -74,7 +74,7 @@ export class Palette {
   /** Nearest-colour lookups for a working space, returning exactly what the reference scans return. */
   matcher(space: ColorSpace): Matcher {
     const slot = space === "oklab" ? 0 : space === "linear" ? 1 : 2;
-    return (this.#matchers[slot] ??= new ScanMatcher(this, space));
+    return (this.#matchers[slot] ??= new Matcher(this, space));
   }
 
   /** Palette::nearest_index_from_linear. */
