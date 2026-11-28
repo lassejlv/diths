@@ -9,6 +9,7 @@ export { decodePng, encodePng, isPng } from "./codecs/png.ts";
 export { linearToOklab, oklabToLinear, parseHex, SRGB_TO_LINEAR, srgbF32ToLinear, linearToSrgbF32, linearToSrgbU8, toHex } from "./color.ts";
 export { ditherImage } from "./dither/index.ts";
 export { NOT_PORTED, notPorted } from "./errors.ts";
+export { drawTo, type DrawOptions, type DrawTarget } from "./render/canvas.ts";
 export * as detmath from "./math/detmath.ts";
 export { extractAdaptivePalette, extractAdaptivePaletteFromFrames } from "./palette/adaptive.ts";
 export { Palette } from "./palette/palette.ts";

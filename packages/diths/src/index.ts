@@ -20,6 +20,7 @@ import { call, ready } from "./wasm.ts";
 
 export { DithError, type DithErrorCode } from "./errors.ts";
 export { DitherResult, type Format, type SvgOptions } from "./result.ts";
+export type { DrawOptions, DrawTarget } from "./core/render/canvas.ts";
 export { init } from "./wasm.ts";
 export type {
   Algorithm,

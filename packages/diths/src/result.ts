@@ -1,6 +1,7 @@
 import type { Recipe, ColorUsage, ImageDataLike, RgbaPixels } from "./types.ts";
 import type { SvgShape } from "./generated.ts";
 import { call, type Glue } from "./wasm.ts";
+import { drawTo, type DrawOptions, type DrawTarget } from "./core/render/canvas.ts";
 
 const MIME: Record<string, string> = { png: "image/png", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp" };
 
@@ -64,6 +65,14 @@ export class DitherResult implements RgbaPixels {
   toImageData(): ImageDataLike {
     if (typeof ImageData === "function") return new ImageData(new Uint8ClampedArray(this.data), this.width, this.height) as ImageDataLike;
     return { data: new Uint8ClampedArray(this.data), width: this.width, height: this.height } as ImageDataLike;
+  }
+
+  /**
+   * Paint the pixels into a canvas (resized to fit) or a 2D context (at options.x, options.y),
+   * crisp at a whole-number options.scale. No encoding round trip.
+   */
+  drawTo(target: DrawTarget, options?: DrawOptions): void {
+    drawTo(target, this, options);
   }
 
   /** Encode as file bytes, exactly as `dith apply -o out.<format>` writes them. */

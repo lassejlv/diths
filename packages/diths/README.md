@@ -49,6 +49,7 @@ await writeFile("out.png", out.toPNG()); // the bytes `dith apply photo.jpg --pr
 | `toPNG()`, `toGIF()` | `Uint8Array` file bytes, identical to the CLI's. |
 | `toSVG(options?)` | An SVG string; `{ svgShape: "circle" }` for halftone dots. |
 | `toImageData()` | `ImageData` where the runtime has it (browsers, Deno), else `{ data, width, height }`. |
+| `drawTo(canvas, { scale?, x?, y? })` | Paints the pixels into a `<canvas>`, `OffscreenCanvas` or 2D context, crisp at a whole-number scale; a canvas is resized to fit. |
 | `toBlob(format?)`, `toDataURL(format?)` | For downloads, uploads and `<img src>`. `format` is `"png"` (default), `"gif"` or `"svg"`. |
 | `encode(format)` | Bytes of any format the module encodes (`init()` lists them). |
 
