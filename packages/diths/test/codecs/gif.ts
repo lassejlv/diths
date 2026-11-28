@@ -4,7 +4,7 @@
  *
  *   node test/codecs/gif.ts [--verbose] [--grep <id>]
  *   bun test/codecs/gif.ts
- *   deno run --allow-read test/codecs/gif.ts
+ *   deno run --no-lock --allow-read test/codecs/gif.ts
  *
  * - Still encode: every case writing a one-frame GIF re-encodes its reference pixels with
  *   `encodeGifStill` and must match the oracle file's SHA-256.

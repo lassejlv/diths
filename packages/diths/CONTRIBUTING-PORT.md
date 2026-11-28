@@ -39,7 +39,7 @@ There is no CLI in this phase, and there never is one in this package. The `dith
    ```
    `--encode` adds one `encode/*` pseudo-case per distinct lossless still output: its reference pixels are re-encoded and must give the oracle's bytes (`bytes`) or at least decode to its pixels (`decoded`), so encoders are tested before every dither path is ported. Each case passes, fails with a pixel diff (count, first coordinates, both values), or is skipped because the first feature it reached throws `notPorted`. The run lists skipped features by how many cases they block.
 2. Port the Rust code it names, case by case. A new feature replaces its `notPorted("…")` call. Name new `notPorted` features after oracle tags.
-3. Run the harness on Node, Bun and Deno (`bun test/parity/run.ts`, `deno run --allow-read --allow-write test/parity/run.ts`). The browser smoke is `test/browser/parity.ts` in `bun run test:browser`; widen its tags when your cases pass.
+3. Run the harness on Node, Bun and Deno (`bun test/parity/run.ts`, `deno run --no-lock --allow-read --allow-write test/parity/run.ts`). The browser smoke is `test/browser/parity.ts` in `bun run test:browser`; widen its tags when your cases pass.
 4. Extend `test/parity/runners.ts` when a command becomes runnable (generate, animate, compare, other formats). Never edit `oracle/`: it is frozen data. A case you believe the oracle got wrong goes to the Captain, not into the manifest.
 5. `bun run typecheck`, `bun run check` (from the root) and `bun run parity` before you push. Zero failures is the gate; fewer skips is the progress.
 

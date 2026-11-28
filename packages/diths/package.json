@@ -52,7 +52,7 @@
     "test": "vp test run --project node",
     "test:bun": "bun test",
     "test:browser": "vp test run --project browser",
-    "test:deno": "deno run --allow-read --allow-env test/deno.ts",
+    "test:deno": "deno run --no-lock --allow-read --allow-env test/deno.ts",
     "test:workers": "node test/workers.mjs",
     "test:cdn": "node test/cdn.mjs",
     "test:vite": "node test/vite.mjs",

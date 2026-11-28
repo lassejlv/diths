@@ -4,7 +4,7 @@
  *
  *   node test/codecs/jpeg.ts
  *   bun test/codecs/jpeg.ts
- *   deno run --allow-read test/codecs/jpeg.ts
+ *   deno run --no-lock --allow-read test/codecs/jpeg.ts
  *
  * Decode: every JPEG input fixture decodes to its recorded RGBA SHA-256.
  * Encode: every format:jpeg case is re-encoded from the pixels of the format:png case with the same

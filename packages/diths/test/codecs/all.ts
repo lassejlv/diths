@@ -4,7 +4,7 @@
  *
  *   node test/codecs/all.ts
  *   bun test/codecs/all.ts
- *   deno run --allow-read test/codecs/all.ts
+ *   deno run --no-lock --allow-read test/codecs/all.ts
  */
 
 await import("./bmp.ts");

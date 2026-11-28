@@ -5,7 +5,7 @@
  * Each input below is built deterministically (seeded noise, runs, text, and PNG scanlines from
  * oracle/refs); its expected SHA-256 was computed with the crate. Every stream must also inflate back.
  *
- *   node test/codecs/zopfli.ts             every input (also bun, deno run --allow-read)
+ *   node test/codecs/zopfli.ts             every input (also bun, deno run --no-lock --allow-read)
  *   node test/codecs/zopfli.ts --quick     skip inputs over 256 KiB
  *   node test/codecs/zopfli.ts --dump DIR  write the inputs to DIR, to recompute the hashes with the crate
  */

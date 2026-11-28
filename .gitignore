@@ -4,3 +4,4 @@
 /examples/cat-icon/out/
 node_modules/
 /apps/playground/dist/
+deno.lock
