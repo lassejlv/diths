@@ -6,7 +6,15 @@
 
 import { notPorted } from "../errors.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
+import { encodeBmp } from "./bmp.ts";
+import { renderKitty } from "./kitty.ts";
 import { decodePng, encodePng, isPng } from "./png.ts";
+import { renderSvg } from "./svg.ts";
+import { renderAscii, renderBraille } from "./text.ts";
+import { encodeTiff } from "./tiff.ts";
+import { encodeWebp } from "./webp.ts";
+
+const utf8 = new TextEncoder();
 
 /** Output formats, as the CLI's --format slugs. */
 export type OutputFormatId = "png" | "webp" | "jpeg" | "gif" | "bmp" | "tiff" | "svg" | "kitty" | "braille" | "ascii";
@@ -58,10 +66,24 @@ export function isTextFormat(format: OutputFormatId): boolean {
 }
 
 /** output.rs encode_image: the bytes dith writes for img in format. */
-export function encodeImage(img: Image, format: OutputFormatId, options: ExportOptions, _env: EncodeEnvironment = {}): Uint8Array {
+export function encodeImage(img: Image, format: OutputFormatId, options: ExportOptions, env: EncodeEnvironment = {}): Uint8Array {
   switch (format) {
     case "png":
       return options.optimize ? notPorted("optimize") : encodePng(img);
+    case "bmp":
+      return encodeBmp(img);
+    case "webp":
+      return encodeWebp(img);
+    case "tiff":
+      return encodeTiff(img);
+    case "svg":
+      return utf8.encode(renderSvg(img, options.svg_shape, options.svg_skip_bg));
+    case "kitty":
+      return utf8.encode(renderKitty(img, { cols: options.view_cols ?? options.text_width, rows: options.view_rows, tmuxPassthrough: env.tmuxPassthrough ?? false }));
+    case "braille":
+      return utf8.encode(renderBraille(img, options.text_width));
+    case "ascii":
+      return utf8.encode(renderAscii(img, options.text_width));
     default:
       return notPorted("format:" + format);
   }

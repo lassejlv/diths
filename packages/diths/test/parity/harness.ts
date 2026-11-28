@@ -88,8 +88,8 @@ export async function loadManifest(source: Source): Promise<Manifest> {
 const LOSSLESS = new Set(["png", "gif", "webp", "bmp", "tiff"]);
 
 /**
- * Encode-only pseudo-cases: every distinct still image the oracle wrote in a lossless format,
- * re-encoded from its reference pixels. The encoder must write the same bytes, or at least bytes
+ * Encode-only pseudo-cases: every distinct still image (and APNG) the oracle wrote in a lossless
+ * format, re-encoded from its reference pixels. The encoder must write the same bytes, or at least bytes
  * that decode to the same pixels. Independent of the pixel pipeline, so encoders can be checked
  * before every dither path is ported.
  */
@@ -98,13 +98,14 @@ export function encodeCases(manifest: Manifest): OracleCase[] {
   const out: OracleCase[] = [];
   for (const c of manifest.cases) {
     for (const output of c.outputs) {
-      if (!LOSSLESS.has(output.format) || !output.image?.ref || output.image.frames !== 1 || seen.has(output.sha256)) continue;
+      if (!LOSSLESS.has(output.format) || !output.image?.ref || seen.has(output.sha256)) continue;
+      if (output.image.frames !== 1 && output.format !== "png") continue;
       seen.add(output.sha256);
       const optimize = c.argv.includes("--optimize");
       out.push({
         id: "encode/" + c.id + "/" + output.path,
         tags: ["encode", "format:" + output.format, ...(optimize ? ["optimize"] : [])],
-        argv: optimize ? ["--optimize"] : [],
+        argv: c.argv.filter((a, i) => a === "--optimize" || a === "--loops" || c.argv[i - 1] === "--loops"),
         inputs: [],
         exit: 0,
         report: null,
