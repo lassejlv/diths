@@ -1,128 +1,187 @@
-# `dith`
+# diths
 
-An agent-friendly CLI toolkit for crafting beautiful dithers, halftones, Risograph prints, retro pixel art, procedural dither graphics, looping animations, vector SVGs, and labeled comparison sheets.
-
-[![Watch the dith intro (55 s)](assets/intro-poster.jpg)](https://api.capy.ai/pr-assets/v_du0_ues8xfb4Lifuj-HtnI_pSsbZZuOiid8moJSMreY.mp4)
-
-[Watch the 55-second intro](https://api.capy.ai/pr-assets/v_du0_ues8xfb4Lifuj-HtnI_pSsbZZuOiid8moJSMreY.mp4). Every image in it is real `dith` output.
-
-## Highlights
-
-- **Perceptually accurate color engine**: Linear-light error diffusion + Björn Ottosson's **Oklab** perceptual nearest-color matching (with `--color-space oklab|linear|srgb`).
-- **24 dithering algorithms**:
-  - *Error diffusion*: `floyd-steinberg`, `atkinson`, `jarvis-judice-ninke` (`jjn`), `stucki`, `burkes`, `sierra`, `sierra-two-row`, `sierra-lite`, `ostromoukhov` (tone-adaptive variable coefficients)
-  - *Ordered & print screens*: `bayer2`, `bayer4`, `bayer8`, `bayer16`, `halftone`, `clustered-dot`, `diagonal-lines`, `horizontal-lines`, `vertical-lines`, `crosshatch`
-  - *Stochastic & space-filling*: `blue-noise` (64x64 Void-and-Cluster), `ign` (Interleaved Gradient Noise), `riemersma` (Hilbert curve), `random`, `threshold`
-- **29+ curated palettes + custom & adaptive**: Built-ins (`bw`, `mac-1bit`, `newsprint`, `ink-cream`, `risograph-blue`, `risograph-red`, `risograph-duo`, `blueprint`, `sepia`, `amber-crt`, `phosphor-green`, `gameboy`, `cobalt-sand`, `vermilion-paper`, `sunset-dusk`, `cyber-magenta`, `pico8`, `nord`, `gruvbox`, `catppuccin`, `cmyk`, `grayN`, `rgb332`, `web216`), inline `--colors "#111,#f5efe6"`, palette files (`.hex`, `.gpl`, `.json`), and `--auto-palette N` (Oklab k-means++ extraction).
-- **16 built-in presets + persistent local presets**: Built-ins (`mac-classic`, `editorial-print`, `film-stipple`, `risograph`, `risograph-red`, `risograph-duo`, `gameboy`, `crt-amber`, `phosphor`, `blueprint`, `halftone-zine`, `manga`, `woodcut`, `lo-fi-photo`, `vapor-mesh`, `pico8`) plus saved local presets in `.dith/presets/` (`--scope project`) or `~/.config/dith/presets/` (`--scope user`) via `dith preset save|list|show|delete` or `--save-preset <NAME>`. Any individual flag cleanly overrides a preset.
-- **Solid ink and clean paper on any algorithm**: `--ink-below` prints deep shadows as solid ink, `--paper-above` keeps highlights clean paper, and `--ink-lines` traces the source's outlines in solid ink. The `manga` preset combines them with a fine halftone for one-step manga screentone.
-- **Custom characters from SVG** (`dith generate inflate`): puff hand-written SVG shapes up into a lit, dithered body, then add exact ink line work with `--overlay`. Any input can be an SVG. See [examples/cat-icon](examples/cat-icon/).
-- **10 procedural generators + seamless animated dithers** (`dith animate`): Create static or seamlessly looping animations (`linear-gradient`, `radial-gradient`, `mesh`, `sphere`, `waves`, `noise`, `rings`, `plasma`, `checkerboard`, `inflate`), per-frame timing (`frame.png:4200ms`), flicker-free error-diffusion blinks (`--temporal locked-diff`), and `dith diff` to prove what changed, re-dither existing GIFs or image sequences with a **shared global palette**, or turn any static photo into an animated Risograph line-boil GIF (`--temporal locked|boil|grain`). Export to exact-palette **GIF** or **APNG**, CSS **spritesheet**, numbered PNG frames, or play live in fullscreen terminal (`--view`)!
-- **Multiple export & terminal preview formats**: `png` (add `--optimize` for the smallest lossless PNG/APNG via palette and filter search plus Zopfli, or JPEG with fitted Huffman tables), `webp`, `jpeg`, `gif`, palettized `bmp`, Deflate-compressed `tiff`, run-length-merged or dotted **vector `svg`**, pixel-exact **Kitty graphics protocol** (`dith preview` and `--view` open **fullscreen by default** on TTYs with `[r]` raw/dither toggle, `[f]` fit/1:1 toggle, `[q/Esc]` quit; pass `--inline` for scrollback), plus Unicode **`braille`** and **`ascii`**.
-- **Built for AI agents**:
-  - `dith capabilities` — one-shot self-describing JSON manifest of every command, algorithm, preset, palette, generator, flag, and range.
-  - `--json` global flag — deterministic structured JSON results (dimensions, palette usage histogram, elapsed ms, optional inline Braille preview) and structured JSON errors with `code`, `suggestion`, and `valid_values`.
-  - `--dry-run`, `--no-clobber`, `--emit-recipe`, `--recipe <path|->`, stdin/stdout `-`, `inspect`, `compare` contact sheets, and parallel `batch`.
-
-## Install & Update
-
-Prebuilt binaries are published for **macOS Apple Silicon (`aarch64-apple-darwin`)**, **Linux Intel (`x86_64-unknown-linux-gnu`)**, and **Linux ARM (`aarch64-unknown-linux-gnu`)**.
+Deterministic dithering for browsers, Node, Bun, Deno and Cloudflare Workers: the whole engine in pure TypeScript behind one typed call, with zero dependencies. The same input and options give the same pixels in every runtime, byte for byte.
 
 ```bash
-# Install binary + agent skill (macOS ARM / Linux x86_64 / Linux aarch64)
-curl -fsSL https://cdn.diths.design/install.sh | bash
-
-# Update to the latest release anytime
-dith update
-
-# Or build from source (needs Bun; the compiled binary needs a Bun canary)
-git clone https://github.com/lassejlv/diths && cd diths && bun install
-bun apps/cli/src/main.ts --help          # run from source
-cd apps/cli && bun scripts/build.ts      # dist/dith, a single-file executable
+npm install diths   # or: bun add diths, deno add npm:diths
 ```
 
-An agent skill for using `dith` lives in [`skills/dith/SKILL.md`](skills/dith/SKILL.md).
+**Browser**
 
-## Agent Quickstart
-
-```bash
-# 1. Discover everything in a single JSON call
-dith capabilities
-
-# 2. Inspect an image & get tailored dithering commands
-dith inspect photo.png --json
-
-# 3. Visually compare multiple looks on a labeled contact sheet
-dith compare photo.png -o sheet.png \
-  --presets mac-classic,editorial-print,risograph,film-stipple --json
-
-# 4. Apply a preset with custom overrides + emit a reusable JSON recipe
-dith apply photo.png -o hero.png \
-  --preset editorial-print --colors "#111111,#f5efe6,#d93829" \
-  --max-dim 1200 --sharpen 0.4 --emit-recipe --json
-
-# 5. Generate procedural dither art from scratch (no input image needed)
-dith generate sphere -o orb.svg \
-  --preset risograph --canvas-width 160 --canvas-height 160 \
-  --svg-shape circle --svg-skip-bg --json
-
-# 6. Instant pixel-exact terminal preview (Kitty, Ghostty, WezTerm) — fullscreen by default!
-dith preview photo.png --preset risograph               # fullscreen ([r] raw/dither, [f] fit/1:1, [q/Esc] quit)
-dith preview photo.png --preset risograph --inline --cols 60
-dith generate sphere --preset gameboy --view
-dith compare photo.png --presets mac-classic,editorial-print,risograph,film-stipple --view
-
-# Or save a file AND view it fullscreen right in the terminal
-dith apply photo.png -o hero.png --preset mac-classic --view
-
-# 7. Save & reuse local presets (.dith/presets/ for project, or --scope user for global)
-dith preset save brand-hero \
-  --algorithm blue-noise --colors "#0f172a,#2563eb,#f5efe6" \
-  --contrast 0.12 --sharpen 0.3 --auto-levels \
-  --description "Brand hero stipple" --tags "brand,hero" --json
-dith apply photo.png -o hero.png --preset brand-hero --json
-dith preset list --source local --json
-
-# Or save while rendering in one step
-dith generate sphere -o orb.png --algorithm atkinson --colors "#111,#f5efe6" --save-preset ink-orb
-
-# 8. Animated dithers (procedural loops, GIF re-dithering, photo boil, sweeps, palette cycling, & live playback!)
-dith animate sphere --preset risograph --frames 32 --fps 18 --view   # live fullscreen playback!
-dith animate mesh -o aurora.gif --preset vapor-mesh --duration 2.0 --fps 18 --easing ease-in-out
-dith animate photo.png -o dissolve.gif --preset mac-classic --sweep-bias -0.45..0.0 --easing ease-out --hold-end 8
-dith animate photo.png -o focus.gif --preset gameboy --sweep-pixel-size 12..2 --ping-pong
-dith animate photo.png -o zine.gif --preset risograph --temporal boil --boil-rate 2 --boil-amount 0.06 --frames 12 --fps 10
-dith animate plasma -o amiga.gif --palette sunset-dusk --algorithm bayer4 --cycle-palette --screen-drift 1,0 --frames 24 --fps 16
-dith animate input.gif -o retro.gif --preset gameboy --temporal locked --json
-dith animate rings -o rings-sheet.png --anim-format spritesheet --sheet-cols 6 --frames 12
-
-# 9. Parallel batch processing
-dith batch assets/*.png --out-dir ./dithered --preset brand-hero --json
+```html
+<script type="module">
+  import { dither } from "./node_modules/diths/dist/index.js"; // or your bundler, or a CDN
+  const out = await dither(document.querySelector("img"), { preset: "manga" });
+  document.body.append(Object.assign(new Image(), { src: out.toDataURL() }));
+</script>
 ```
 
-## Repository layout
+**Node, Bun, Deno**
 
-dith is written in TypeScript and has no native code or WebAssembly. One bun workspace, run with [Vite+](https://viteplus.dev), holds everything:
+```js
+import { dither } from "diths";
+import { writeFile } from "node:fs/promises";
+const out = await dither("photo.jpg", { preset: "risograph", maxDim: 960 });
+await writeFile("out.png", out.toPNG());
+```
 
-| Path | What it is |
+[llms.txt](llms.txt) is this whole API on one page for agents.
+
+## API
+
+| Call | Returns |
 | --- | --- |
-| `packages/diths` | The pure-TypeScript engine and the `diths` npm package, built with tsdown. `packages/diths/oracle` is the frozen output of dith v0.8.1 that its parity tests check against. |
-| `apps/cli` | The `dith` command, compiled to single-file binaries with Bun. |
-| `apps/playground` | A preset playground in the browser. |
-| `skills/dith` | The agent skill that `install.sh` copies into detected agents. |
-| `examples` | Worked examples such as [examples/cat-icon](examples/cat-icon/). |
-| `scripts/bench` | The benchmark matrix and corpus tools. |
+| `dither(input, options?)` | `Promise<DitherResult>`. `options` is a preset name or an options object. |
+| `generate(kind, options?)` | `Promise<DitherResult>`: a procedural image (`sphere`, `mesh`, `noise`, ...) dithered. |
+| `recipe(options?)` | `Promise<Recipe>`: the complete recipe the options resolve to. |
+| `presets()`, `palettes()`, `algorithms()`, `generators()` | The catalogs of built-in presets, palettes, algorithms and generators. |
+| `init()` | Not needed: there is nothing to load. Kept for code written for 0.8; resolves to `{ version, formats, decoders }` and ignores its options. |
 
-```bash
-bun install          # at the repository root
-bun run playground   # vp dev for apps/playground; build packages/diths first (see its README)
-bun run check        # vp check: lint the workspace
+**Inputs.** `input` is any of: `ImageData` or `{ data, width, height }` RGBA pixels (a previous result works too); encoded PNG, JPEG, GIF, WebP, BMP or TIFF as `Uint8Array`, `ArrayBuffer`, `Blob`, `File` or `Response`; a URL string or `URL`, which is fetched, or on Node, Bun and Deno a file path or `file:` URL, which is read; and in browsers `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement`, `ImageBitmap`, `OffscreenCanvas` or `VideoFrame`.
+
+**`DitherResult`** is `{ data, width, height }` pixels plus:
+
+| Member | |
+| --- | --- |
+| `palette`, `histogram` | Hex colors, and how many pixels use each. |
+| `source`, `working` | Input size, and the size the dither ran at (smaller with `pixelSize`). |
+| `recipe` | The complete recipe used. `dither(input, { recipe })` gives the same pixels. |
+| `toPNG()`, `toGIF()` | `Uint8Array` file bytes, identical on every runtime. |
+| `toSVG(options?)` | An SVG string; `{ svgShape: "circle" }` for halftone dots. |
+| `toImageData()` | `ImageData` where the runtime has it (browsers, Deno), else `{ data, width, height }`. |
+| `drawTo(canvas, { scale?, x?, y? })` | Paints the pixels into a `<canvas>`, `OffscreenCanvas` or 2D context, crisp at a whole-number scale; a canvas is resized to fit. |
+| `toBlob(format?)`, `toDataURL(format?)` | For downloads, uploads and `<img src>`. `format` is `"png"` (default), `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"` or `"tiff"`. |
+| `encode(format)` | Bytes in any of those formats, identical on every runtime. |
+
+**Errors.** Every failure is a `DithError` with the fields `code` (`INVALID_ARGUMENT`, `UNKNOWN_PRESET`, `UNKNOWN_PALETTE`, `INVALID_HEX_COLOR`, `INVALID_RECIPE_JSON`, `RUNTIME_ERROR`, ...), `message`, `suggestion` and, when the set is known, `validValues`. A misspelt option fails too, listing the valid names. Inputs that cannot be read fail the same way, never as a raw `DOMException` or `TypeError`: a `null` from `document.querySelector`, an `<img>` that failed to load (the message names its `src`), an empty or non-image file, a failed fetch or a Response with an error status all give `INVALID_ARGUMENT` with a `suggestion` and the original error as `err.cause`. `err.toJSON()` is the envelope itself.
+
+```js
+try {
+  await dither(file, { preset: "mangaa" });
+} catch (err) {
+  err.code;        // "UNKNOWN_PRESET"
+  err.validValues; // ["blueprint", "crt-amber", ..., "manga", ...]
+}
 ```
 
-See [packages/diths/README.md](packages/diths/README.md) for the library's tests and [apps/cli/README.md](apps/cli/README.md) for the CLI's.
+## Options
 
-## License
+Options are camelCase names: `pixelSize: 3`, `serpentine: false`, and `colors: "#111,#eee"` or `colors: ["#111", "#eee"]`. They layer in a fixed order: `recipe` first, then `preset`, which replaces it, then every other option on top. Every option is typed, with its range and default in the editor; presets, palettes, algorithms and generators are string unions. This table and the types are generated from `oracle/capabilities.json` by `bun run gen`.
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+<!-- options:start -->
+| Option | Type | Recipe field | Range | Default |
+| --- | --- | --- | --- | --- |
+| `preset` | `Preset` |  |  |  |
+| `recipe` | `Recipe \| string` |  |  |  |
+| `algorithm` | `Algorithm` | `dither.algorithm` |  | `"floyd-steinberg"` |
+| `palette` | `Palette` | `palette` |  | `"bw"` |
+| `colors` | `string \| string[]` | `palette` |  |  |
+| `autoPalette` | `number` | `palette` | `2..=64` |  |
+| `colorSpace` | `ColorSpace` | `dither.color_space` |  | `"oklab"` |
+| `strength` | `number` | `dither.strength` | `0.0..=1.5` | `1` |
+| `serpentine` | `boolean` | `dither.serpentine` |  | `true` |
+| `bias` | `number` | `dither.bias` | `-0.5..=0.5` | `0` |
+| `noise` | `number` | `dither.noise` | `0.0..=0.5` | `0` |
+| `patternScale` | `number` | `dither.pattern_scale` | `1..=32` | `1` |
+| `patternOffset` | `[number, number]` | `dither.pattern_offset` |  | `[0,0]` |
+| `seed` | `number` | `dither.seed` |  | `42` |
+| `inkBelow` | `number` | `dither.ink_below` | `0.0..=1.0` |  |
+| `paperAbove` | `number` | `dither.paper_above` | `0.0..=1.0` |  |
+| `inkLines` | `number` | `dither.ink_lines` | `0.0..=1.0` |  |
+| `width` | `number` | `preprocess.width` |  |  |
+| `height` | `number` | `preprocess.height` |  |  |
+| `maxDim` | `number` | `preprocess.max_dim` |  |  |
+| `scale` | `number` | `preprocess.scale` |  |  |
+| `fit` | `Fit` | `preprocess.fit` |  | `"contain"` |
+| `pixelSize` | `number` | `preprocess.pixel_size` | `1..=64` | `1` |
+| `brightness` | `number` | `preprocess.brightness` | `-1.0..=1.0` | `0` |
+| `contrast` | `number` | `preprocess.contrast` | `-1.0..=1.0` | `0` |
+| `gamma` | `number` | `preprocess.gamma` | `0.1..=5.0` | `1` |
+| `saturation` | `number` | `preprocess.saturation` | `0.0..=3.0` | `1` |
+| `sharpen` | `number` | `preprocess.sharpen` | `0.0..=5.0` | `0` |
+| `blur` | `number` | `preprocess.blur` | `0.0..=20.0` | `0` |
+| `autoLevels` | `boolean` | `preprocess.auto_levels` |  | `false` |
+| `grayscale` | `boolean` | `preprocess.grayscale` |  | `false` |
+| `invert` | `boolean` | `preprocess.invert` |  | `false` |
+| `alphaMode` | `AlphaMode` | `preprocess.alpha_mode` |  | `"preserve"` |
+| `background` | `string` | `preprocess.background` |  | `"#ffffff"` |
+| `svgShape` | `SvgShape` | `export.svg_shape` |  | `"rect"` |
+| `svgSkipBg` | `boolean` | `export.svg_skip_bg` |  | `false` |
+| `optimize` | `boolean` | `export.optimize` |  | `false` |
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+`generate(kind, options)` also takes:
+
+| Option | Type | Recipe field | Range | Default |
+| --- | --- | --- | --- | --- |
+| `canvasWidth` | `number` | `width` (generator) |  | `640` |
+| `canvasHeight` | `number` | `height` (generator) |  | `480` |
+| `angle` | `number` | `angle` (generator) |  | `135` |
+| `frequency` | `number` | `frequency` (generator) |  | `1` |
+| `stops` | `string \| string[]` | `stops` (generator) |  | `"#0a0a0d,#f7f7f9"` |
+| `phase` | `number` | `phase` (generator) |  | `0` |
+| `motionAmplitude` | `number` | `motion_amplitude` (generator) |  | `1` |
+| `depth` | `number` | `inflate.depth` (generator) | `0.05..=4.0` | `1.0` |
+| `specular` | `number` | `inflate.specular` (generator) | `0.0..=2.0` | `0.42` |
+| `rim` | `number` | `inflate.rim` (generator) | `0.0..=2.0` | `0.28` |
+| `ambient` | `number` | `inflate.ambient` (generator) | `0.0..=1.0` | `0.08` |
+| `blend` | `number` | `inflate.blend` (generator) | `0..=512` | `0` |
+| `groundShadow` | `number` | `inflate.ground_shadow` (generator) | `0.0..=1.0` | `0` |
+<!-- options:end -->
+
+Recipe fields with no option: `export.format` (pick the method instead) and the terminal-only `text_width`, `view_cols` and `view_rows`.
+
+## Looks
+
+Start from a preset and override single options, as in the [dith skill](skills/dith/SKILL.md#choose-a-look).
+
+| Goal | Options |
+| --- | --- |
+| Classic 1-bit Mac or editorial portrait | `{ preset: "mac-classic" }`, plus `sharpen: 0.4` on soft photos |
+| Refined monochrome print | `{ preset: "editorial-print" }` |
+| Filmic stipple with no grid | `{ preset: "film-stipple" }` |
+| Risograph poster | `{ preset: "risograph" }`, `"risograph-red"` or `"risograph-duo"` |
+| Comic or zine halftone, as vector dots | `{ preset: "halftone-zine", maxDim: 240 }`, then `toSVG({ svgShape: "circle" })` |
+| Manga screentone | `{ preset: "manga" }`; tune `inkBelow`, `inkLines`, `paperAbove` |
+| Game Boy or pixel art | `{ preset: "gameboy", pixelSize: 3 }` or `"pico8"` |
+| CRT or terminal glow | `{ preset: "crt-amber" }` or `"phosphor"` |
+| Exact brand colors | `{ algorithm: "atkinson", colors: ["#0f172a", "#2563eb", "#f5efe6"] }` |
+| Keep the photo's own colors | `{ preset: "lo-fi-photo" }` or `{ autoPalette: 8 }` |
+| Neon hero background, no input | `generate("mesh", { preset: "vapor-mesh", canvasWidth: 1200, canvasHeight: 630 })` |
+| Dithered orb | `generate("sphere", { preset: "risograph", stops: ["#0b1020", "#5b3cc4", "#f7d488"] })` |
+
+Render at the final display size (`maxDim`, or `width`/`height` with `fit`) and never scale the result afterwards: dither patterns are per pixel. Recipes are plain JSON: keep `result.recipe` and pass it back as `{ recipe }` to reproduce a look.
+
+## Runtimes
+
+diths is plain ES modules with no runtime dependencies, so it loads like any other package: bundlers, a plain `<script type="module">`, Node, Bun, Deno and Cloudflare Workers need no configuration.
+
+| Runtime | Encoded images are decoded by | Checked in CI |
+| --- | --- | --- |
+| Browsers and web workers | diths' own decoders for PNG, JPEG, GIF, WebP, BMP and TIFF; anything else (SVG, AVIF) by the browser | Chromium, from a plain `<script type="module">` |
+| Node ≥ 20.16, Bun | diths' own decoders | Node 24, Bun |
+| Deno | dith's own decoders; needs read permission for local files | Deno 2 |
+| Cloudflare Workers | diths' own decoders | workerd, through Miniflare |
+
+The decoders are plain TypeScript, so an encoded image decodes to the same pixels in every runtime, JPEG and translucent PNG included. Outside browsers, formats they do not read fail with `INVALID_ARGUMENT`; decode those yourself and pass pixels.
+
+## Develop
+
+```bash
+bun install
+bun run gen        # regenerate src/generated.ts, src/core/catalog.ts and the options tables from oracle/capabilities.json
+bun run build      # tsdown: dist/ (ESM and .d.ts)
+bun run typecheck && bun run lint
+bun run test && bun run test:bun && bun run test:deno && bun run test:workers && bun run test:cdn
+bun run parity     # the TypeScript core against the frozen v0.8.1 oracle
+```
+
+The tests compare every runtime's output with SHA-256 hashes (`test/fixtures/fixtures.json`, frozen) of what the v0.8.1 reference implementation wrote for the same cases, so a pass means byte-identical output across runtimes and with that reference. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which the reference computed with its own deterministic `detmath` and the TypeScript core ports bit for bit.
+
+## Publish
+
+Publishing is the `npm` workflow ([.github/workflows/npm.yml](.github/workflows/npm.yml)). It runs when a GitHub release is published, or by hand with a tag (Actions → npm → Run workflow). It checks out the tag, fails unless the tag, `package.json` and `src/version.ts` agree (`bun run check:version` checks the last two locally), builds `dist/`, runs every test above and then runs `npm publish --provenance --access public`. A version already on npm is skipped without failing, so re-running a release is safe. `prepublishOnly` rebuilds `dist/` on every publish, so a stale build cannot ship, and `publishConfig.provenance` asks for a provenance attestation, which only a CI provider such as GitHub Actions can produce.
+
+The workflow authenticates in one of two ways, and tries the first before the second:
+
+1. **Trusted publishing (OIDC), the normal path.** On npmjs.com, under the package's Settings → Trusted Publisher, add GitHub Actions with owner `lassejlv`, repository `diths`, workflow `npm.yml` and no environment, and allow `npm publish`. The job's `id-token: write` permission does the rest, with no secret. npm only offers this for a package that already exists.
+2. **An `NPM_TOKEN` repository secret, for the first publish.** Create a granular access token on npmjs.com with read and write access to all packages (`diths` does not exist yet to scope it to), a short expiry and Bypass two-factor authentication ticked (CI cannot answer a 2FA prompt), save it as the `NPM_TOKEN` secret in the repository's Settings → Secrets and variables → Actions, and publish the release. Once the package exists, configure trusted publishing, delete the secret and revoke the token, and set the package's publishing access to require two-factor authentication and disallow tokens.
