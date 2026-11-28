@@ -1,8 +1,8 @@
 /**
- * dith: deterministic dithering in WebAssembly for browsers, Node, Bun, Deno and Workers.
+ * diths: deterministic dithering in WebAssembly for browsers, Node, Bun, Deno and Workers.
  *
  * ```ts
- * import { dither } from "dith";
+ * import { dither } from "diths";
  * const out = await dither(imageOrBytesOrUrl, { preset: "manga" });
  * out.toPNG(); // the same bytes `dith apply --preset manga` writes
  * ```

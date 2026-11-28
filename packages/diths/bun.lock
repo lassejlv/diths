@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "dith",
+      "name": "diths",
       "devDependencies": {
         "@types/node": "^26.6.11",
         "@vitest/browser": "^5.1.2",

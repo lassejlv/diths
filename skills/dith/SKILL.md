@@ -139,17 +139,17 @@ With `--json`, errors go to stderr as `{"status":"error","code","message","sugge
 
 ## Use from JavaScript
 
-When the work runs in a browser, Node, Bun, Deno or a Cloudflare Worker instead of a shell, use the `dith` package in the repository's `packages/dith` (WebAssembly, zero dependencies, not on npm yet). Options are the CLI flags in camelCase, and output is byte-identical to the CLI's:
+When the work runs in a browser, Node, Bun, Deno or a Cloudflare Worker instead of a shell, use the `diths` npm package (`npm install diths`; WebAssembly, zero dependencies, source in the repository's `packages/diths`). Options are the CLI flags in camelCase, and output is byte-identical to the CLI's:
 
 ```js
-import { dither, generate } from "dith";
+import { dither, generate } from "diths";
 const out = await dither("photo.jpg", { preset: "risograph", maxDim: 960 }); // path, URL, bytes, Blob, ImageData, <img>, canvas
 out.toPNG();      // the bytes of: dith apply photo.jpg --preset risograph --max-dim 960
 out.recipe;       // the --emit-recipe JSON, for --recipe in the CLI
 const orb = await generate("sphere", { preset: "risograph", canvasWidth: 800, canvasHeight: 600 });
 ```
 
-Errors are `DithError` with the CLI envelope's `code`, `suggestion` and `validValues`. [packages/dith/llms.txt](../../packages/dith/llms.txt) has the whole API on one page. Animation, batch, compare, overlays and other file-path features are CLI-only.
+Errors are `DithError` with the CLI envelope's `code`, `suggestion` and `validValues`. [packages/diths/llms.txt](../../packages/diths/llms.txt) has the whole API on one page. Animation, batch, compare, overlays and other file-path features are CLI-only.
 
 ## Interactive vs headless
 

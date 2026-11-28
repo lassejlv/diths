@@ -1,12 +1,16 @@
-# dith (JavaScript)
+# diths
 
 The [dith](https://github.com/lassejlv/diths) dithering engine for browsers, Node, Bun, Deno and Cloudflare Workers: WebAssembly behind one typed call, with zero dependencies. The same input and options give the same pixels in every runtime and in the `dith` CLI, byte for byte.
+
+```bash
+npm install diths   # or: bun add diths, deno add npm:diths
+```
 
 **Browser**
 
 ```html
 <script type="module">
-  import { dither } from "./node_modules/dith/dist/index.js"; // or your bundler, or a CDN
+  import { dither } from "./node_modules/diths/dist/index.js"; // or your bundler, or a CDN
   const out = await dither(document.querySelector("img"), { preset: "manga" });
   document.body.append(Object.assign(new Image(), { src: out.toDataURL() }));
 </script>
@@ -15,13 +19,13 @@ The [dith](https://github.com/lassejlv/diths) dithering engine for browsers, Nod
 **Node, Bun, Deno**
 
 ```js
-import { dither } from "dith";
+import { dither } from "diths";
 import { writeFile } from "node:fs/promises";
 const out = await dither("photo.jpg", { preset: "risograph", maxDim: 960 });
 await writeFile("out.png", out.toPNG()); // the bytes `dith apply photo.jpg --preset risograph --max-dim 960` writes
 ```
 
-The package is in this repository at `packages/dith` and is not published yet. [llms.txt](llms.txt) is this whole API on one page for agents.
+[llms.txt](llms.txt) is this whole API on one page for agents.
 
 ## API
 
@@ -157,7 +161,7 @@ await init({ wasm: bytes });               // ArrayBuffer, Uint8Array, Response 
 await init({ decoders: true });            // browsers: decode images exactly as the CLI does
 ```
 
-Call it before the first `dither()`; options passed after the module has loaded are an error, not silently ignored. Vite picks up the .wasm files on its own through `new URL("./dith.wasm", import.meta.url)` (the browser tests run through it, and `vite build` emits both files); webpack 5 handles the same pattern but is not tested here. With esbuild or another bundler that does not, copy `dith/dith.wasm` (or `dith/dith-decode.wasm`) to your assets and pass its URL. On Cloudflare Workers the `workerd` export condition imports `dith-decode.wasm` as a module, so wrangler bundles it with no configuration.
+Call it before the first `dither()`; options passed after the module has loaded are an error, not silently ignored. Vite picks up the .wasm files on its own through `new URL("./dith.wasm", import.meta.url)` (the browser tests run through it, and `vite build` emits both files); webpack 5 handles the same pattern but is not tested here. With esbuild or another bundler that does not, copy `diths/dith.wasm` (or `diths/dith-decode.wasm`) to your assets and pass its URL. On Cloudflare Workers the `workerd` export condition imports `dith-decode.wasm` as a module, so wrangler bundles it with no configuration.
 
 ## Runtimes
 
@@ -184,7 +188,7 @@ A runtime downloads one of the two modules. `bun run size` prints this table for
 ## Develop
 
 ```bash
-cd packages/dith
+cd packages/diths
 bun install
 bun run wasm       # build dith.wasm and dith-decode.wasm (needs what crates/dith-wasm/README.md lists)
 bun run gen        # regenerate src/generated.ts and the options tables from `dith capabilities`
@@ -194,3 +198,12 @@ bun run test && bun run test:bun && bun run test:browser && bun run test:deno &&
 ```
 
 The tests compare every runtime's output with SHA-256 hashes of what the native CLI writes for the same cases, so a pass means byte-identical output across runtimes and with the CLI. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which dith-core computes with its own deterministic `dith_core::detmath`, so native and WebAssembly agree there to the bit.
+
+## Publish
+
+Publishing is the `npm` workflow ([.github/workflows/npm.yml](../../.github/workflows/npm.yml)). It runs when a GitHub release is published, or by hand with a tag (Actions → npm → Run workflow). It checks out the tag, fails unless the tag, `package.json` and the Rust workspace version in `Cargo.toml` agree (`bun run check:version` checks the last two locally), rebuilds both .wasm modules, runs every test above and then runs `npm publish --provenance --access public`. A version already on npm is skipped without failing, so re-running a release is safe. `prepublishOnly` rebuilds the WebAssembly and `dist/` on every publish, so a stale build cannot ship, and `publishConfig.provenance` asks for a provenance attestation, which only a CI provider such as GitHub Actions can produce.
+
+The workflow authenticates in one of two ways, and tries the first before the second:
+
+1. **Trusted publishing (OIDC), the normal path.** On npmjs.com, under the package's Settings → Trusted Publisher, add GitHub Actions with owner `lassejlv`, repository `diths`, workflow `npm.yml` and no environment, and allow `npm publish`. The job's `id-token: write` permission does the rest, with no secret. npm only offers this for a package that already exists.
+2. **An `NPM_TOKEN` repository secret, for the first publish.** Create a granular access token on npmjs.com with read and write access to all packages (`diths` does not exist yet to scope it to), a short expiry and Bypass two-factor authentication ticked (CI cannot answer a 2FA prompt), save it as the `NPM_TOKEN` secret in the repository's Settings → Secrets and variables → Actions, and publish the release. Once the package exists, configure trusted publishing, delete the secret and revoke the token, and set the package's publishing access to require two-factor authentication and disallow tokens.

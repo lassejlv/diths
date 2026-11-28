@@ -1,11 +1,13 @@
-# dith (JavaScript library)
+# diths (the dith engine for JavaScript)
 
 > Deterministic dithering in WebAssembly for browsers, Node >= 20.16, Bun, Deno and Cloudflare Workers. One call, `dither(input, options)`, gives the same pixels and the same PNG bytes as the `dith` CLI with the same flags. ESM only, zero dependencies, fully typed.
 
 ## Use
 
+`npm install diths` (or `bun add diths`, `deno add npm:diths`).
+
 ```js
-import { dither, generate, recipe, presets, palettes, algorithms, generators, init, DithError } from "dith";
+import { dither, generate, recipe, presets, palettes, algorithms, generators, init, DithError } from "diths";
 
 const out = await dither(input, { preset: "manga" });       // or dither(input, "manga")
 out.width; out.height; out.data;                            // RGBA Uint8ClampedArray
