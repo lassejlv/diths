@@ -7,7 +7,8 @@
 import { notPorted } from "../errors.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
 import { encodeBmp } from "./bmp.ts";
-import { decodeGif, encodeGifStill } from "./gif.ts";
+import { neuquantQuantizer } from "../animate/neuquant.ts";
+import { decodeGif, encodeGifFallback, encodeGifStill } from "./gif.ts";
 import { encodeJpeg } from "./jpeg.ts";
 import { decodeJpeg } from "./jpeg-decode.ts";
 import { renderKitty } from "./kitty.ts";
@@ -78,7 +79,7 @@ export function encodeImage(img: Image, format: OutputFormatId, options: ExportO
     case "jpeg":
       return encodeJpeg(img, options.optimize);
     case "gif":
-      return encodeGifStill(img) ?? notPorted("format:gif:neuquant");
+      return encodeGifStill(img) ?? encodeGifFallback(img, neuquantQuantizer);
     case "webp":
       return encodeWebp(img);
     case "tiff":
