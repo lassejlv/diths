@@ -92,6 +92,71 @@ jobs:
           if [ "$bad" -ne 0 ]; then exit 1; fi
           echo "OK: $bin needs nothing newer than GLIBC_$GLIBC_MAX"
 
+  cli:
+    name: CLI (apps/cli, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    env:
+      # Highest glibc symbol version the Linux binary may import. Keep in sync with release.yml.
+      GLIBC_MAX: "2.39"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+    defaults:
+      run:
+        working-directory: apps/cli
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # bun build --aot exists only on canary builds, and it cannot cross-compile: each target builds on its own runner.
+      - name: Install Bun (canary)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: canary
+
+      - name: Install dependencies (workspace root)
+        working-directory: .
+        run: bun --revision && bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: CLI oracle cases (bun src/main.ts)
+        run: bun test/oracle.ts
+
+      - name: Compile (bun build --compile --aot)
+        run: bun scripts/build.ts
+
+      - name: CLI oracle cases (compiled binary)
+        run: bun test/oracle.ts --bin dist/dith
+
+      - name: Check glibc symbol floor
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="dist/dith"
+          objdump -T "$bin" \
+            | awk '{ for (i = 1; i < NF; i++) if ($i ~ /^\(?GLIBC_[0-9.]+\)?$/) { v = $i; gsub(/[()]|GLIBC_/, "", v); print v, $NF } }' \
+            | sort -u > glibc-syms.txt
+          bad=0
+          while read -r ver sym; do
+            if [ "$(printf '%s\n%s\n' "$ver" "$GLIBC_MAX" | sort -V | tail -n1)" != "$GLIBC_MAX" ]; then
+              echo "::error::$sym needs GLIBC_$ver (ceiling is GLIBC_$GLIBC_MAX)"
+              bad=1
+            fi
+          done < glibc-syms.txt
+          rm -f glibc-syms.txt
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          echo "OK: $bin needs nothing newer than GLIBC_$GLIBC_MAX"
+
+      - name: Binary size and startup
+        shell: bash
+        run: |
+          ls -l dist/dith
+          time (for i in $(seq 20); do ./dist/dith --version > /dev/null; done)
+
   js:
     name: JavaScript (packages/diths)
     runs-on: ubuntu-latest
