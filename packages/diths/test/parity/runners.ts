@@ -5,8 +5,8 @@
  */
 
 import { ALGORITHMS, DEFAULT_RECIPE, GENERATORS, OUTPUT_FORMATS, PALETTE_CATALOG, PARAMETER_RANGES, PRESETS, notPorted, resolveRecipe, runPipeline, type Image, type ResolvedRecipe } from "../../src/core/index.ts";
-import { decodePng, encodePng } from "../../src/core/codecs/png.ts";
-import { comparePixels, type Manifest, type OracleCase, type Result, type Source } from "./harness.ts";
+import { decodeImage, encodeImage, formatFromPath, isTextFormat, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
+import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
 
 /** A parity failure: the harness reports its message without a stack. */
 export class Mismatch extends Error {}
@@ -17,19 +17,10 @@ const decoded = new Map<string, Promise<Image>>();
 export function decodeInput(source: Source, name: string): Promise<Image> {
   let img = decoded.get(name);
   if (!img) {
-    const ext = name.split(".").pop()!.toLowerCase();
-    img = ext === "png" ? source.read("inputs/" + name).then(decodePng) : Promise.reject(notPortedError(`input:${{ jpg: "jpeg", tif: "tiff" }[ext] ?? ext}`));
+    img = source.read("inputs/" + name).then(decodeImage);
     decoded.set(name, img);
   }
   return img;
-}
-
-function notPortedError(feature: string): unknown {
-  try {
-    notPorted(feature);
-  } catch (err) {
-    return err;
-  }
 }
 
 function merge(base: unknown, delta: unknown): unknown {
@@ -61,6 +52,40 @@ async function runDecode(source: Source, c: OracleCase, result: Result): Promise
   result.checks.push("decode");
 }
 
+/**
+ * Check encoded bytes against an oracle output: the same bytes, or (for image formats) bytes that
+ * decode to the same pixels the oracle's file decodes to.
+ */
+async function checkEncoded(source: Source, output: OracleOutput, format: OutputFormatId, bytes: Uint8Array, result: Result): Promise<void> {
+  result.sizes = [{ format, bytes: bytes.length, oracle: output.bytes }];
+  if ((await sha256(bytes)) === output.sha256) {
+    result.checks.push("bytes");
+    return;
+  }
+  if (output.image) {
+    const back = decodeImage(bytes);
+    const diff = await comparePixels(source, output.image, back.width, back.height, back.data);
+    if (diff) throw new Mismatch(`${format} output decodes to different pixels: ${diff}`);
+    result.checks.push("decoded");
+    return;
+  }
+  if (!output.ref) throw new Mismatch(`${format} output differs (${bytes.length} bytes, oracle ${output.bytes}; no reference stored)`);
+  const got = new TextDecoder().decode(bytes);
+  const want = new TextDecoder().decode(await source.read(output.ref));
+  let i = 0;
+  while (i < got.length && got[i] === want[i]) i++;
+  throw new Mismatch(`${format} output differs at char ${i}: got ${JSON.stringify(got.slice(Math.max(0, i - 20), i + 40))} want ${JSON.stringify(want.slice(Math.max(0, i - 20), i + 40))}`);
+}
+
+/** An encode/* pseudo-case: re-encode the oracle's reference pixels and compare the file. */
+async function runEncode(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
+  const output = c.outputs[0];
+  const strip = await referencePixels(source, output.image!);
+  const img = { width: output.image!.width, height: output.image!.height, data: strip };
+  const options: ExportOptions = { ...(manifest.default_recipe.export as ExportOptions), optimize: c.argv.includes("--optimize") };
+  await checkEncoded(source, output, output.format as OutputFormatId, encodeImage(img, output.format as OutputFormatId, options), result);
+}
+
 async function runCatalog(c: OracleCase, result: Result): Promise<void> {
   const report = c.report as unknown;
   if (c.argv[0] === "list") {
@@ -81,12 +106,15 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
   if (!c.outputs.length) notPorted("recipe:dry-run");
   if (c.argv.some((a) => a === "--overlay")) notPorted("overlay");
   const src = await decodeInput(source, c.argv[1].replace("{in}/", ""));
-  const out = runPipeline(src, caseRecipe(manifest, c));
+  const recipe = caseRecipe(manifest, c);
+  const out = runPipeline(src, recipe);
   const output = c.outputs[0];
-  if (output.format !== "png" || !output.image) notPorted(`format:${output.format}`);
-  const diff = await comparePixels(source, output.image, out.image.width, out.image.height, out.image.data);
-  if (diff) throw new Mismatch(diff);
-  result.checks.push("pixels");
+  const format = (recipe.export.format as OutputFormatId | null) ?? formatFromPath(output.path);
+  if (output.image && !isTextFormat(format) && (format === "png" || format === "gif" || format === "webp" || format === "bmp" || format === "tiff")) {
+    const diff = await comparePixels(source, output.image, out.image.width, out.image.height, out.image.data);
+    if (diff) throw new Mismatch(diff);
+    result.checks.push("pixels");
+  }
   const report = c.report ?? {};
   same([out.sourceWidth, out.sourceHeight], report.source_dimensions, "source_dimensions");
   same([out.workingWidth, out.workingHeight], report.working_dimensions, "working_dimensions");
@@ -94,17 +122,14 @@ async function runApply(source: Source, manifest: Manifest, c: OracleCase, resul
   if (report.palette_colors) same(out.palette.hexColors(), report.palette_colors, "palette_colors");
   same(out.histogram.map((u) => u.hex + ":" + u.pixels), report.color_usage, "color_usage");
   result.checks.push("report");
-  const png = encodePng(out.image);
-  const back = decodePng(png);
-  if (back.width !== out.image.width || back.height !== out.image.height || !back.data.every((v, i) => v === out.image.data[i])) throw new Mismatch("PNG round trip changed the pixels");
-  result.checks.push("png-roundtrip");
-  result.sizes = [{ format: "png", bytes: png.length, oracle: output.bytes }];
+  await checkEncoded(source, output, format, encodeImage(out.image, format, recipe.export), result);
 }
 
 export async function run(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
   if (c.tags.includes("cli")) notPorted("cli");
   if (c.tags.includes("browser-only")) notPorted("input:svg");
   if (c.id.startsWith("decode/")) return runDecode(source, c, result);
+  if (c.id.startsWith("encode/")) return runEncode(source, manifest, c, result);
   const command = c.argv[0];
   if (command === "list" || command === "capabilities") return runCatalog(c, result);
   if (command === "apply") return runApply(source, manifest, c, result);

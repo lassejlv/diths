@@ -24,7 +24,7 @@ The core lives in `src/core/`. Phase 1 runs three threads on disjoint files: **(
 | `dither/index.ts`, `dither/diffusion.ts` | P0, a | The eight kernel diffusers are done; (a) adds `ordered.ts`, `riemersma.ts`, ostromoukhov, stochastic and threshold. |
 | `ink.ts`, `parallel/*` | a | Solid ink; the worker pool. |
 | `pipeline.ts` | P0, a | `runPipeline`; (a) owns it, (c) adds the overlay call. |
-| `codecs/*`, `render/canvas.ts` | P0, b | PNG decode is complete; PNG encode uses a stand-in deflate. (b) ports deflate.rs, png_optimize, APNG, GIF/LZW, WebP VP8L, JPEG, BMP, TIFF, SVG, braille/ascii, kitty and `drawTo(canvas)`. |
+| `codecs/*`, `render/canvas.ts` | P0, b | PNG decode is complete; `deflate.ts`/`huffman.ts` port deflate.rs and huffman.rs, so indexed PNGs are byte-identical. `codecs/index.ts` dispatches `encodeImage`/`decodeImage`. (b) ports png_optimize, APNG, GIF/LZW, WebP VP8L, JPEG, BMP, TIFF, SVG, braille/ascii, kitty and `drawTo(canvas)`. |
 | `recipe.ts`, `preset.ts`, `overlay.ts`, `generate/*`, `animate/*`, `compare.ts`, `inspect.ts`, `diff.ts` | c | Options→recipe (the CLI flag rules), presets, overlays, generators, inflate, animation, compare, inspect, diff. |
 
 There is no CLI in this phase, and there never is one in this package. The `dith` CLI comes in phase 2 as `apps/cli`, a drop-in for today's Rust `dith` (same commands, flags, aliases, `--json` reports, error envelopes and exit codes; the oracle's `cli/*` cases are its contract). It is a consumer of this library, built with the latest Bun canary as single-file binaries (`bun build --compile --aot`). Keep `src/core` free of CLI concerns: no `process`, file system, terminal or argument-parsing code. The core takes bytes, pixels and recipes and returns pixels, bytes and plain objects.
@@ -35,9 +35,9 @@ There is no CLI in this phase, and there never is one in this package. The `dith
    ```sh
    node test/parity/run.ts --tag dither:,colorspace:      # tag groups AND, commas OR, "dither:" is a prefix
    node test/parity/run.ts --grep preset/manga --verbose
-   node test/parity/run.ts --decode --refs                # everything, plus input decoding and reference checks
+   node test/parity/run.ts --decode --encode --refs       # everything, plus input decoding, re-encoding and reference checks
    ```
-   Each case passes, fails with a pixel diff (count, first coordinates, both values), or is skipped because the first feature it reached throws `notPorted`. The run lists skipped features by how many cases they block.
+   `--encode` adds one `encode/*` pseudo-case per distinct lossless still output: its reference pixels are re-encoded and must give the oracle's bytes (`bytes`) or at least decode to its pixels (`decoded`), so encoders are tested before every dither path is ported. Each case passes, fails with a pixel diff (count, first coordinates, both values), or is skipped because the first feature it reached throws `notPorted`. The run lists skipped features by how many cases they block.
 2. Port the Rust code it names, case by case. A new feature replaces its `notPorted("…")` call. Name new `notPorted` features after oracle tags.
 3. Run the harness on Node, Bun and Deno (`bun test/parity/run.ts`, `deno run --allow-read --allow-write test/parity/run.ts`). The browser smoke is `test/browser/parity.ts` in `bun run test:browser`; widen its tags when your cases pass.
 4. Extend `test/parity/runners.ts` when a command becomes runnable (generate, animate, compare, other formats). Never edit `oracle/`: it is frozen data. A case you believe the oracle got wrong goes to the Captain, not into the manifest.
