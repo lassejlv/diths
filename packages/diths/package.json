@@ -56,29 +56,32 @@
     "check:version": "node scripts/version.mjs",
     "fixtures": "node scripts/fixtures.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vp test run --project node",
     "test:bun": "bun test",
-    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:browser": "vp test run --project browser",
     "test:deno": "deno run --allow-read --allow-env test/deno.ts",
     "test:workers": "node test/workers.mjs",
     "test:cdn": "node test/cdn.mjs",
     "test:vite": "node test/vite.mjs",
     "size": "node scripts/size.mjs",
+    "oracle": "node oracle/generate.mjs",
+    "parity": "node test/parity/run.ts --decode --refs",
+    "bench": "node bench/run.ts",
     "prepack": "node scripts/version.mjs && cp ../../LICENSE-MIT ../../LICENSE-APACHE .",
     "prepublishOnly": "npm run wasm && npm run build"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@vitest/browser": "^5.1.2",
-    "@vitest/browser-playwright": "^5.1.2",
+    "@vitest/browser-playwright": "5.1.1",
     "miniflare": "^4.20260730.0",
     "playwright": "^1.65.1",
     "tsdown": "^0.23.7",
     "typescript": "^7.0.2",
+    "vite-plus": "1.8.0",
     "vite5": "npm:vite@^5.4.21",
     "vite6": "npm:vite@^6.4.6",
     "vite7": "npm:vite@^7.3.8",
     "vite8": "npm:vite@^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "5.1.1"
   }
 }

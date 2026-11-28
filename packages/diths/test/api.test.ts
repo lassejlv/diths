@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { algorithms, DithError, DitherResult, dither, generate, generators, init, palettes, presets, recipe } from "../dist/index.js";
 import { input, sha256 } from "./fixtures.ts";
 

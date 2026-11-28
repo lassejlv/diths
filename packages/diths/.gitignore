@@ -5,3 +5,4 @@ test/fixtures/
 LICENSE-MIT
 LICENSE-APACHE
 *.tgz
+.vitest/

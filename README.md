@@ -102,6 +102,16 @@ dith animate rings -o rings-sheet.png --anim-format spritesheet --sheet-cols 6 -
 dith batch assets/*.png --out-dir ./dithered --preset brand-hero --json
 ```
 
+## JavaScript workspace
+
+The `diths` npm package (`packages/diths`) and a preset playground (`apps/playground`) form one bun workspace run with [Vite+](https://viteplus.dev):
+
+```bash
+bun install          # at the repository root
+bun run playground   # vp dev for apps/playground; build packages/diths first (see its README)
+bun run check        # vp check: lint the workspace
+```
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.

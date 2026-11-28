@@ -1,0 +1,14 @@
+{
+  "palette": {
+    "mode": "builtin",
+    "value": "gameboy"
+  },
+  "dither": {
+    "algorithm": "bayer4",
+    "strength": 0.8
+  },
+  "preprocess": {
+    "contrast": 0.2,
+    "pixel_size": 2
+  }
+}

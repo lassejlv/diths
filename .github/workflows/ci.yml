@@ -198,7 +198,8 @@ jobs:
         working-directory: .
         run: cargo build --release --locked -p dith-cli
 
-      - name: Install dependencies
+      - name: Install dependencies (workspace root)
+        working-directory: .
         run: bun install --frozen-lockfile
 
       - name: Version matches the Rust workspace
@@ -228,6 +229,13 @@ jobs:
       - name: Test (Deno)
         run: bun run test:deno
 
+      - name: Parity of the TypeScript core with the v0.8.1 oracle (Node, Bun, Deno)
+        run: |
+          node test/parity/run.ts --decode --refs --markdown "$RUNNER_TEMP/parity.md"
+          bun test/parity/run.ts --decode
+          deno run --allow-read --allow-write test/parity/run.ts --decode
+          cat "$RUNNER_TEMP/parity.md" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test (Cloudflare Workers, workerd)
         run: bun run test:workers
 
@@ -245,3 +253,15 @@ jobs:
 
       - name: Size report
         run: bun run size | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Lint (vp check)
+        working-directory: .
+        run: bun run check
+
+      - name: Format apps (vp fmt)
+        working-directory: .
+        run: bunx vp fmt --check apps
+
+      - name: Playground typecheck and build
+        working-directory: apps/playground
+        run: bun run typecheck && bun run build

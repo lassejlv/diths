@@ -119,7 +119,8 @@ jobs:
         working-directory: .
         run: cargo build --release --locked -p dith-cli
 
-      - name: Install dependencies
+      - name: Install dependencies (workspace root)
+        working-directory: .
         run: bun install --frozen-lockfile
 
       - name: Build dith.wasm and dith-decode.wasm

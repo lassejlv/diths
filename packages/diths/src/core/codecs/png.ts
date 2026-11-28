@@ -1,0 +1,308 @@
+/**
+ * PNG decode (every colour type, bit depth and Adam7, converted to RGBA8 exactly as dith's
+ * `image` crate does) and encode (output.rs PngLayout: indexed at the smallest bit depth when the
+ * image has at most 256 RGBA colours, else RGB or RGBA).
+ *
+ * Phase 0 compresses with codecs/zlib.ts, so files decode to v0.8.1's pixels but are not
+ * byte-identical; thread (b) swaps in the deflate.rs port, the png crate's filters for RGB/RGBA,
+ * --optimize (png_optimize.rs) and APNG.
+ */
+
+import { DithError } from "../errors.ts";
+import type { Image } from "../types.ts";
+import { crc32 } from "./crc32.ts";
+import { zlibCompress, zlibDecompress } from "./zlib.ts";
+
+export const PNG_SIGNATURE: Uint8Array = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+
+function bad(reason: string): never {
+  throw new DithError("INVALID_ARGUMENT", `invalid argument 'input': not a valid PNG (${reason})`, "Pass PNG, JPEG, GIF or WebP bytes, or RGBA pixels.");
+}
+
+export function isPng(bytes: Uint8Array): boolean {
+  return bytes.length > 8 && PNG_SIGNATURE.every((b, i) => bytes[i] === b);
+}
+
+const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+const ADAM7 = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+];
+
+function unfilter(data: Uint8Array, offset: number, rowBytes: number, rows: number, bpp: number): Uint8Array {
+  const out = new Uint8Array(rowBytes * rows);
+  for (let y = 0; y < rows; y++) {
+    const type = data[offset + y * (rowBytes + 1)];
+    const src = offset + y * (rowBytes + 1) + 1;
+    const o = y * rowBytes;
+    const up = o - rowBytes;
+    for (let x = 0; x < rowBytes; x++) {
+      const raw = data[src + x];
+      const a = x >= bpp ? out[o + x - bpp] : 0;
+      const b = y > 0 ? out[up + x] : 0;
+      const c = x >= bpp && y > 0 ? out[up + x - bpp] : 0;
+      let v: number;
+      switch (type) {
+        case 0: v = raw; break;
+        case 1: v = raw + a; break;
+        case 2: v = raw + b; break;
+        case 3: v = raw + ((a + b) >> 1); break;
+        case 4: {
+          const p = a + b - c;
+          const pa = Math.abs(p - a);
+          const pb = Math.abs(p - b);
+          const pc = Math.abs(p - c);
+          v = raw + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+          break;
+        }
+        default: return bad(`filter type ${type}`);
+      }
+      out[o + x] = v;
+    }
+  }
+  return out;
+}
+
+/** Decode a PNG to RGBA8 (the first frame of an APNG, as image::load_from_memory does). */
+export function decodePng(bytes: Uint8Array): Image {
+  if (!isPng(bytes)) bad("signature");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let width = 0, height = 0, depth = 0, colorType = 0, interlace = 0;
+  let palette: Uint8Array | undefined;
+  let trns: Uint8Array | undefined;
+  const idat: Uint8Array[] = [];
+  let idatLen = 0;
+  for (let pos = 8; pos + 8 <= bytes.length; ) {
+    const len = view.getUint32(pos);
+    const type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
+    const body = bytes.subarray(pos + 8, pos + 8 + len);
+    if (body.length !== len) bad("truncated chunk");
+    if (type === "IHDR") {
+      width = view.getUint32(pos + 8);
+      height = view.getUint32(pos + 12);
+      depth = body[8];
+      colorType = body[9];
+      interlace = body[12];
+    } else if (type === "PLTE") palette = body;
+    else if (type === "tRNS") trns = body;
+    else if (type === "IDAT") {
+      idat.push(body);
+      idatLen += len;
+    } else if (type === "IEND") break;
+    pos += 12 + len;
+  }
+  const channels = CHANNELS[colorType];
+  if (!width || !height || !channels || ![1, 2, 4, 8, 16].includes(depth)) bad("header");
+  if (colorType === 3 && !palette) bad("missing PLTE");
+  const zdata = new Uint8Array(idatLen);
+  for (let i = 0, o = 0; i < idat.length; o += idat[i].length, i++) zdata.set(idat[i], o);
+  const bitsPerPixel = channels * depth;
+  const bpp = Math.max(1, bitsPerPixel >> 3);
+  const raw = zlibDecompress(zdata, height * (Math.ceil((width * bitsPerPixel) / 8) + 1));
+  const out = new Uint8Array(width * height * 4);
+  const max = (1 << depth) - 1;
+  // png's EXPAND: low-depth gray scales to 8 bits, palettes expand, tRNS becomes alpha.
+  const scale = depth < 8 && colorType === 0 ? 255 / max : 1;
+  const key16 = (i: number) => (trns && trns.length >= i * 2 + 2 ? (trns[i * 2] << 8) | trns[i * 2 + 1] : -1);
+  const to8 = (v: number) => (depth === 16 ? Math.floor((v + 128) / 257) : v * scale);
+  const sample = (row: Uint8Array, rowOff: number, x: number, c: number) => {
+    if (depth === 8) return row[rowOff + x * channels + c];
+    if (depth === 16) return (row[rowOff + (x * channels + c) * 2] << 8) | row[rowOff + (x * channels + c) * 2 + 1];
+    const bit = (x * channels + c) * depth;
+    return (row[rowOff + (bit >> 3)] >> (8 - depth - (bit & 7))) & max;
+  };
+  const put = (row: Uint8Array, rowOff: number, x: number, dst: number) => {
+    switch (colorType) {
+      case 0: {
+        const v = sample(row, rowOff, x, 0);
+        const g = to8(v);
+        out[dst] = out[dst + 1] = out[dst + 2] = g;
+        out[dst + 3] = v === key16(0) ? 0 : 255;
+        break;
+      }
+      case 2: {
+        const r = sample(row, rowOff, x, 0), g = sample(row, rowOff, x, 1), b = sample(row, rowOff, x, 2);
+        out[dst] = to8(r);
+        out[dst + 1] = to8(g);
+        out[dst + 2] = to8(b);
+        out[dst + 3] = r === key16(0) && g === key16(1) && b === key16(2) ? 0 : 255;
+        break;
+      }
+      case 3: {
+        const i = sample(row, rowOff, x, 0);
+        if (i * 3 + 2 >= palette!.length) bad("palette index out of range");
+        out[dst] = palette![i * 3];
+        out[dst + 1] = palette![i * 3 + 1];
+        out[dst + 2] = palette![i * 3 + 2];
+        out[dst + 3] = trns && i < trns.length ? trns[i] : 255;
+        break;
+      }
+      case 4: {
+        const g = to8(sample(row, rowOff, x, 0));
+        out[dst] = out[dst + 1] = out[dst + 2] = g;
+        out[dst + 3] = to8(sample(row, rowOff, x, 1));
+        break;
+      }
+      default: {
+        for (let c = 0; c < 4; c++) out[dst + c] = to8(sample(row, rowOff, x, c));
+      }
+    }
+  };
+  if (!interlace) {
+    const rowBytes = Math.ceil((width * bitsPerPixel) / 8);
+    if (raw.length < height * (rowBytes + 1)) bad("too little image data");
+    const px = unfilter(raw, 0, rowBytes, height, bpp);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) put(px, y * rowBytes, x, (y * width + x) * 4);
+  } else {
+    let offset = 0;
+    for (const [x0, y0, dx, dy] of ADAM7) {
+      const pw = Math.ceil((width - x0) / dx);
+      const ph = Math.ceil((height - y0) / dy);
+      if (pw <= 0 || ph <= 0) continue;
+      const rowBytes = Math.ceil((pw * bitsPerPixel) / 8);
+      if (raw.length < offset + ph * (rowBytes + 1)) bad("too little image data");
+      const px = unfilter(raw, offset, rowBytes, ph, bpp);
+      offset += ph * (rowBytes + 1);
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) put(px, y * rowBytes, x, ((y0 + y * dy) * width + x0 + x * dx) * 4);
+    }
+  }
+  return { width, height, data: out };
+}
+
+/** output.rs PngLayout: an RGBA palette (translucent entries first) when one fits, else RGB or RGBA. */
+export type PngLayout = { kind: "indexed"; palette: Uint32Array } | { kind: "rgb" } | { kind: "rgba" };
+
+/** PngLayout::for_images over one image or every frame of an animation. */
+export function pngLayout(images: readonly Image[]): PngLayout {
+  const palette: number[] = [];
+  const seen = new Map<number, number>();
+  let opaque = true;
+  let indexable = true;
+  for (const img of images) {
+    const words = new Uint32Array(img.data.buffer, img.data.byteOffset, img.data.byteLength >> 2);
+    let last = -1;
+    for (let i = 0; i < words.length; i++) {
+      const px = words[i];
+      if (px === last) continue;
+      last = px;
+      opaque &&= px >>> 24 === 255;
+      if (indexable && !seen.has(px)) {
+        indexable = palette.length < 256;
+        if (indexable) seen.set(px, palette.length);
+        palette.push(px);
+      }
+    }
+    if (!indexable && !opaque) break;
+  }
+  if (indexable && palette.length) {
+    const translucent = palette.filter((px) => px >>> 24 !== 255);
+    return { kind: "indexed", palette: Uint32Array.from([...translucent, ...palette.filter((px) => px >>> 24 === 255)]) };
+  }
+  return opaque ? { kind: "rgb" } : { kind: "rgba" };
+}
+
+function bitDepth(layout: PngLayout): number {
+  if (layout.kind !== "indexed") return 8;
+  const n = layout.palette.length;
+  return n <= 2 ? 1 : n <= 4 ? 2 : n <= 16 ? 4 : 8;
+}
+
+function chunk(out: number[] | Uint8Array[], type: string, data: Uint8Array): Uint8Array {
+  const c = new Uint8Array(12 + data.length);
+  const v = new DataView(c.buffer);
+  v.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) c[4 + i] = type.charCodeAt(i);
+  c.set(data, 8);
+  v.setUint32(8 + data.length, crc32(c, 4, 8 + data.length));
+  (out as Uint8Array[]).push(c);
+  return c;
+}
+
+/** PNG scanlines with a filter-type 0 byte before each row. */
+export function pngScanlines(img: Image, layout: PngLayout): Uint8Array {
+  const { width, height, data } = img;
+  if (layout.kind === "indexed") {
+    const depth = bitDepth(layout);
+    const rowBytes = 1 + Math.ceil((width * depth) / 8);
+    const out = new Uint8Array(rowBytes * height);
+    const index = new Map<number, number>();
+    layout.palette.forEach((px, i) => index.set(px, i));
+    const words = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
+    let last = layout.palette[0];
+    let lastIndex = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const px = words[y * width + x];
+        if (px !== last) {
+          last = px;
+          lastIndex = index.get(px) ?? 0;
+        }
+        const bit = x * depth;
+        out[y * rowBytes + 1 + (bit >> 3)] |= lastIndex << (8 - depth - (bit & 7));
+      }
+    }
+    return out;
+  }
+  const channels = layout.kind === "rgb" ? 3 : 4;
+  const rowBytes = 1 + width * channels;
+  const out = new Uint8Array(rowBytes * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const s = (y * width + x) * 4;
+      const d = y * rowBytes + 1 + x * channels;
+      out[d] = data[s];
+      out[d + 1] = data[s + 1];
+      out[d + 2] = data[s + 2];
+      if (channels === 4) out[d + 3] = data[s + 3];
+    }
+  }
+  return out;
+}
+
+/** Signature, IHDR, and PLTE/tRNS for indexed layouts. */
+export function pngHeader(width: number, height: number, layout: PngLayout): Uint8Array[] {
+  const parts: Uint8Array[] = [PNG_SIGNATURE];
+  const ihdr = new Uint8Array(13);
+  const v = new DataView(ihdr.buffer);
+  v.setUint32(0, width);
+  v.setUint32(4, height);
+  ihdr[8] = bitDepth(layout);
+  ihdr[9] = layout.kind === "indexed" ? 3 : layout.kind === "rgb" ? 2 : 6;
+  chunk(parts, "IHDR", ihdr);
+  if (layout.kind === "indexed") {
+    const plte = new Uint8Array(layout.palette.length * 3);
+    const alphas: number[] = [];
+    layout.palette.forEach((px, i) => {
+      plte[i * 3] = px & 255;
+      plte[i * 3 + 1] = (px >>> 8) & 255;
+      plte[i * 3 + 2] = (px >>> 16) & 255;
+    });
+    for (const px of layout.palette) {
+      if (px >>> 24 === 255) break;
+      alphas.push(px >>> 24);
+    }
+    chunk(parts, "PLTE", plte);
+    if (alphas.length) chunk(parts, "tRNS", Uint8Array.from(alphas));
+  }
+  return parts;
+}
+
+/** Encode a still image as PNG (output.rs encode_png_bytes' layout; Phase 0 compressor). */
+export function encodePng(img: Image): Uint8Array {
+  const layout = pngLayout([img]);
+  const parts = pngHeader(img.width, img.height, layout);
+  chunk(parts, "IDAT", zlibCompress(pngScanlines(img, layout)));
+  chunk(parts, "IEND", new Uint8Array(0));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}

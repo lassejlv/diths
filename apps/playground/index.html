@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>diths playground</title>
+  </head>
+  <body>
+    <header>
+      <h1>diths playground</h1>
+      <div class="engine">
+        <label for="engine">Engine</label>
+        <select id="engine"></select>
+      </div>
+    </header>
+    <main>
+      <figure>
+        <canvas id="view" width="960" height="540"></canvas>
+        <figcaption>
+          <span><strong id="name"></strong> <span id="description"></span></span>
+          <span id="timing">Loading</span>
+        </figcaption>
+      </figure>
+      <ul id="presets"></ul>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

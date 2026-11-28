@@ -22,66 +22,10 @@ import sys
 import tempfile
 import time
 
-BIG = "{C}/tapestry-4000.jpg"
-
-# name -> argv ({C} = corpus dir, {O} = scratch output dir)
-CASES = {
-    # apply on the 4000 px photo: error diffusion
-    "apply-4000-fs-bw": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "floyd-steinberg", "-p", "bw"],
-    "apply-4000-fs-pico8": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "floyd-steinberg", "-p", "pico8"],
-    "apply-4000-fs-web216": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "floyd-steinberg", "-p", "web216"],
-    "apply-4000-fs-auto32": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "floyd-steinberg", "--auto-palette", "32"],
-    "apply-4000-fs-pico8-srgb": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "floyd-steinberg", "-p", "pico8", "--color-space", "srgb"],
-    "apply-4000-fs-pico8-linear": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "floyd-steinberg", "-p", "pico8", "--color-space", "linear"],
-    "apply-4000-atkinson-bw": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "atkinson", "-p", "bw"],
-    "apply-4000-atkinson-pico8": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "atkinson", "-p", "pico8"],
-    "apply-4000-ostromoukhov-bw": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "ostromoukhov", "-p", "bw"],
-    "apply-4000-ostromoukhov-pico8": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "ostromoukhov", "-p", "pico8"],
-    "apply-4000-jjn-pico8": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "jarvis-judice-ninke", "-p", "pico8"],
-    # ordered, blue noise, riemersma, threshold
-    "apply-4000-bayer8-bw": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "bayer8", "-p", "bw"],
-    "apply-4000-bayer8-pico8": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "bayer8", "-p", "pico8"],
-    "apply-4000-halftone-bw": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "halftone", "-p", "bw"],
-    "apply-4000-halftone-web216": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "halftone", "-p", "web216"],
-    "apply-4000-bluenoise-pico8": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "blue-noise", "-p", "pico8"],
-    "apply-4000-bluenoise-auto16": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "blue-noise", "--auto-palette", "16"],
-    "apply-4000-riemersma-bw": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "riemersma", "-p", "bw"],
-    "apply-4000-riemersma-pico8": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "riemersma", "-p", "pico8"],
-    "apply-4000-threshold-web216": ["apply", BIG, "-o", "{O}/o.bmp", "-a", "threshold", "-p", "web216"],
-    # preprocess and resize
-    "apply-4000-resize-2000": ["apply", BIG, "-o", "{O}/o.bmp", "--width", "2000"],
-    "apply-4000-tone": ["apply", BIG, "-o", "{O}/o.bmp", "--contrast", "0.2", "--gamma", "0.9", "--saturation", "1.2", "--auto-levels"],
-    "apply-4000-sharpen-blur": ["apply", BIG, "-o", "{O}/o.bmp", "--sharpen", "1", "--blur", "1.5"],
-    "apply-4000-pixel-size-4": ["apply", BIG, "-o", "{O}/o.bmp", "--pixel-size", "4", "-p", "gameboy"],
-    "apply-4000-preset-manga": ["apply", BIG, "-o", "{O}/o.bmp", "-P", "manga"],
-    "apply-4000-preset-risograph": ["apply", BIG, "-o", "{O}/o.bmp", "-P", "risograph"],
-    # end to end with the default encoder
-    "apply-4000-default-png": ["apply", BIG, "-o", "{O}/o.png"],
-    "apply-2048-default-png": ["apply", "{C}/earth-2048.png", "-o", "{O}/o.png"],
-    "apply-800-default-png": ["apply", "{C}/migrant-800.jpg", "-o", "{O}/o.png"],
-    # generators
-    "generate-plasma-3000": ["generate", "plasma", "-o", "{O}/g.bmp", "--canvas-width", "3000", "--canvas-height", "2000"],
-    "generate-noise-3000": ["generate", "noise", "-o", "{O}/g.bmp", "--canvas-width", "3000", "--canvas-height", "2000"],
-    "generate-sphere-3000": ["generate", "sphere", "-o", "{O}/g.bmp", "--canvas-width", "3000", "--canvas-height", "2000"],
-    "generate-mesh-3000": ["generate", "mesh", "-o", "{O}/g.bmp", "--canvas-width", "3000", "--canvas-height", "2000"],
-    # animation
-    "animate-sphere-48f-gif": ["animate", "sphere", "-o", "{O}/a.gif", "--frames", "48"],
-    "animate-plasma-48f-800-gif": ["animate", "plasma", "-o", "{O}/a.gif", "--frames", "48", "--canvas-width", "800", "--canvas-height", "600"],
-    "animate-plasma-48f-fs-gif": ["animate", "plasma", "-o", "{O}/a.gif", "--frames", "48", "--canvas-width", "800", "--canvas-height", "600", "-a", "floyd-steinberg", "-p", "pico8"],
-    "animate-boil-wave-24f-gif": ["animate", "{C}/wave-1200.png", "-o", "{O}/a.gif", "--frames", "24", "--temporal", "boil"],
-    "animate-boil-wave-24f-apng": ["animate", "{C}/wave-1200.png", "-o", "{O}/a.png", "--anim-format", "apng", "--frames", "24", "--temporal", "boil"],
-    "animate-boil-tetons-12f-riso-width-gif": ["animate", "{C}/tetons-1600.jpg", "-o", "{O}/a.gif", "--frames", "12", "-P", "risograph", "--width", "1000"],
-    "animate-boil-wave-24f-auto16-gif": ["animate", "{C}/wave-1200.png", "-o", "{O}/a.gif", "--frames", "24", "--temporal", "boil", "--auto-palette", "16"],
-    # batch and compare
-    "batch-corpus-png": ["batch", "{C}/tapestry-4000.jpg", "{C}/pillars-3200.jpg", "{C}/wheatfield-3000.jpg", "{C}/rhinoceros-2400.png", "{C}/earth-2048.png", "{C}/tetons-1600.jpg", "{C}/wave-1200.png", "{C}/migrant-800.jpg", "{C}/alpha-1024.png", "-d", "{O}/batch"],
-    "batch-corpus-pico8-bmp": ["batch", "{C}/tapestry-4000.jpg", "{C}/pillars-3200.jpg", "{C}/wheatfield-3000.jpg", "{C}/rhinoceros-2400.png", "{C}/earth-2048.png", "{C}/tetons-1600.jpg", "{C}/wave-1200.png", "{C}/migrant-800.jpg", "{C}/alpha-1024.png", "-d", "{O}/batch", "-p", "pico8", "--format", "bmp"],
-    "compare-default-3200": ["compare", "{C}/pillars-3200.jpg", "-o", "{O}/c.png"],
-    "compare-algorithms-800": ["compare", "{C}/pillars-3200.jpg", "-o", "{O}/c.png", "--algorithms", "floyd-steinberg,atkinson,ostromoukhov,bayer8,halftone,blue-noise,riemersma", "--tile-max-dim", "800"],
-    "compare-presets-3200": ["compare", "{C}/pillars-3200.jpg", "-o", "{O}/c.png", "--presets", "mac-classic,editorial-print,risograph,film-stipple,gameboy,pico8"],
-    # startup
-    "startup-version": ["--version"],
-    "startup-list-presets": ["list", "presets", "--json"],
-}
+# name -> argv ({C} = corpus dir, {O} = scratch output dir). Shared with packages/diths/bench/run.ts,
+# which times the same matrix on diths@0.8.1 (WebAssembly) and the pure-TypeScript core.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases.json"), encoding="utf-8") as _cases:
+    CASES = json.load(_cases)
 
 
 def run_once(argv, env):
