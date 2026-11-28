@@ -18,7 +18,7 @@
  *    column runs the TS core with its row-parallel stages on N worker threads.
  *
  * "n/p" is a case the TS core cannot run yet (a feature still throws notPorted); "-" is a command
- * the library has no equivalent for (animate, batch, compare and CLI startup).
+ * an engine has no equivalent for (wasm: animate and compare; both: batch and CLI startup).
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -26,7 +26,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { decodePng, encodePng, NOT_PORTED, resolveRecipe, runPipeline, runPipelineParallel, type Image, type ResolvedRecipe } from "../src/core/index.ts";
+import { composeContactSheet, decodePng, encodePng, NOT_PORTED, renderAnimate, renderCompare, renderGenerate, resolveAnimate, resolveCompare, resolveGenerate, resolveRecipe, runPipeline, runPipelineParallel, type AnimateCommandOptions, type CompareOptions, type Image, type ResolvedRecipe } from "../src/core/index.ts";
+import { decodeImage, encodeImage } from "../src/core/codecs/index.ts";
+import { parseArgv } from "../test/parity/argv.ts";
 import { threadPool } from "../test/parity/thread-pool.ts";
 
 const args = process.argv.slice(2);
@@ -114,8 +116,25 @@ for (const [name, template] of selected) {
       if (png) encodePng(out.image);
     });
   } else if (argv[0] === "generate") {
-    w = await time(() => wasm.generate(argv[1], { canvasWidth: Number(flag(argv, "--canvas-width")), canvasHeight: Number(flag(argv, "--canvas-height")) }));
-    ts = "n/p";
+    const size = { canvasWidth: Number(flag(argv, "--canvas-width")), canvasHeight: Number(flag(argv, "--canvas-height")) };
+    w = await time(() => wasm.generate(argv[1], size));
+    ts = await time(() => {
+      const { recipe, source } = resolveGenerate(argv[1], size);
+      renderGenerate(source, recipe);
+    });
+  } else if (argv[0] === "animate") {
+    const { positionals, options } = parseArgv(argv);
+    const host = { exists: existsSync, read: (path: string) => new Uint8Array(readFileSync(path)) };
+    ts = await time(() => renderAnimate(resolveAnimate(positionals, options as AnimateCommandOptions, host), host));
+  } else if (argv[0] === "compare") {
+    const { positionals, options } = parseArgv(argv);
+    const o = options as CompareOptions;
+    ts = await time(() => {
+      const { base, variants } = resolveCompare(o, true);
+      const tiles = renderCompare(decodeImage(new Uint8Array(readFileSync(positionals[0]))), variants, o.tileMaxDim ?? 360);
+      const sheet = composeContactSheet(tiles.map((t) => ({ label: t.label, image: t.output.image })), o.columns ?? null, !o.light);
+      encodeImage(sheet, "png", { ...base.export, format: null, optimize: base.export.optimize });
+    });
   }
   e2e.push(`| ${name} | ${ms(native)} | ${ms(w)} | ${ms(ts)} | ${ratio(ts, native)} | ${ratio(ts, w)} |`);
   console.error(e2e.at(-1));
