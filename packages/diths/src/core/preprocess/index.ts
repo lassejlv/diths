@@ -1,13 +1,14 @@
 /**
  * Port of crates/dith-core/src/preprocess.rs: size planning, resize (contain, cover, stretch),
- * the pixel-size downscale and upscale, and the post-dither alpha modes. Filters and tone changes
- * still throw notPorted.
+ * the pixel-size downscale and upscale, alpha flattening, blur, sharpen, auto-levels, the tonal
+ * adjustments and the post-dither alpha modes.
  */
 
-import { notPorted } from "../errors.ts";
-import { asU32, f32, round } from "../math/f32.ts";
+import { asU32, clamp, f32, round } from "../math/f32.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
+import { applyUnsharpMask, gaussianBlur } from "./blur.ts";
 import { crop, resizeLanczos3, resizeNearest } from "./resample.ts";
+import { applyAutoLevels, applyTonalAdjustments, flattenAlpha } from "./tone.ts";
 
 export type PreprocessOptions = ResolvedRecipe["preprocess"];
 
@@ -19,6 +20,7 @@ export interface PreparedImage {
 }
 
 const C_001 = f32(0.01);
+const C_01 = f32(0.1);
 const C_1E4 = f32(1e-4);
 
 /** preprocess.rs plan_dimensions: the output size for a source size. */
@@ -71,13 +73,30 @@ export function prepare(src: Image, opts: PreprocessOptions): PreparedImage {
   }
   const ps = Math.max(opts.pixel_size, 1);
   if (ps > 1) img = resizeLanczos3(img, Math.max(Math.floor(finalWidth / ps), 1), Math.max(Math.floor(finalHeight / ps), 1));
-  if (opts.alpha_mode === "flatten") notPorted("alpha:flatten");
-  if (opts.blur > C_001) notPorted("blur");
-  if (opts.sharpen > C_001) notPorted("blur:sharpen");
-  if (opts.auto_levels) notPorted("tone:auto-levels");
+  if (opts.alpha_mode === "flatten") {
+    img = owned(img, src);
+    flattenAlpha(img, opts.background);
+  }
+  if (opts.blur > C_001) img = gaussianBlur(img, clamp(opts.blur, C_01, 20));
+  if (opts.sharpen > C_001) {
+    img = owned(img, src);
+    applyUnsharpMask(img, clamp(opts.sharpen, 0, 5));
+  }
+  if (opts.auto_levels) {
+    img = owned(img, src);
+    applyAutoLevels(img);
+  }
   const tonal = Math.abs(opts.brightness) > C_1E4 || Math.abs(opts.contrast) > C_1E4 || Math.abs(f32(opts.gamma - 1)) > C_1E4 || Math.abs(f32(opts.saturation - 1)) > C_1E4 || opts.grayscale || opts.invert;
-  if (tonal) notPorted("tone");
+  if (tonal) {
+    img = owned(img, src);
+    applyTonalAdjustments(img, opts);
+  }
   return { working: img, finalWidth, finalHeight };
+}
+
+/** `img` when prepare made it, else a copy of the caller's `src` to change in place (Rust's `Cow::into_owned`). */
+function owned(img: Image, src: Image): Image {
+  return img === src ? { width: src.width, height: src.height, data: src.data.slice() } : img;
 }
 
 /** preprocess.rs resize_cover: scale to cover the target, then crop its centre. */
