@@ -164,23 +164,8 @@ function findMatches(data: Uint8Array, stride: number, chainLimit: number): Matc
   const trackedSet = new Set<number>(TRACKED_NEAR);
   for (let rows = 1; rows <= TRACKED_ROWS; rows++) trackedSet.add(rows * stride);
   const tracked = Int32Array.from([...trackedSet].filter((d) => d > 0 && d <= WINDOW)).sort();
-  const trackedEnds = new Float64Array(tracked.length);
-  const push = (length: number, distance: number) => {
-    if (count === tokens.length) {
-      const grown = new Uint32Array(tokens.length * 2);
-      grown.set(tokens);
-      tokens = grown;
-    }
-    tokens[count++] = (length | (distance << 16)) >>> 0;
-  };
-  const insert = (i: number) => {
-    if (i + 4 <= n) {
-      head3[hash3(data, i)] = i;
-      const h4 = hash4(data, i);
-      chain[i % WINDOW] = head4[h4];
-      head4[h4] = i;
-    }
-  };
+  const trackedEnds = new Int32Array(tracked.length);
+  const mask = WINDOW - 1;
 
   for (let start = 0; start < n; start += SECTION) {
     const end = Math.min(start + SECTION, n);
@@ -188,13 +173,25 @@ function findMatches(data: Uint8Array, stride: number, chainLimit: number): Matc
     head4.fill(NO_POSITION);
     chain.fill(NO_POSITION);
     trackedEnds.fill(0);
-    for (let i = Math.max(start - WINDOW, 0); i < start; i++) insert(i);
+    for (let i = Math.max(start - WINDOW, 0); i < start; i++) {
+      if (i + 4 <= n) {
+        head3[hash3(data, i)] = i;
+        const h4 = hash4(data, i);
+        chain[i & mask] = head4[h4];
+        head4[h4] = i;
+      }
+    }
     let i = start;
     while (i < end) {
       starts[i] = count;
       if (i + MIN_MATCH > n) {
         i++;
         continue;
+      }
+      if (count + tracked.length + chainLimit + 2 > tokens.length) {
+        const grown = new Uint32Array(tokens.length * 2);
+        grown.set(tokens);
+        tokens = grown;
       }
       const limit = Math.min(n - i, MAX_MATCH);
       const first = count;
@@ -213,29 +210,33 @@ function findMatches(data: Uint8Array, stride: number, chainLimit: number): Matc
         const length = Math.min(runEnd - i, limit);
         if (length > longest) {
           longest = length;
-          push(length, distance);
+          tokens[count++] = (length | (distance << 16)) >>> 0;
         }
       }
+      const h3 = hash3(data, i);
+      const h4 = i + 4 <= n ? hash4(data, i) : 0;
       if (longest < NICE_MATCH) {
         const trackedEnd = count;
         let best = MIN_MATCH - 1;
-        const offer = (length: number, distance: number) => {
-          for (let t = first; t < trackedEnd; t++) {
-            const token = tokens[t];
-            if (token >>> 16 <= distance && (token & 0xffff) >= length) return;
-          }
-          push(length, distance);
-        };
-        const candidate3 = head3[hash3(data, i)];
+        const candidate3 = head3[h3];
         if (candidate3 !== NO_POSITION && i - candidate3 <= WINDOW) {
           const length = matchLength(data, candidate3, i, limit);
           if (length >= MIN_MATCH) {
             best = length;
-            offer(length, i - candidate3);
+            const distance = i - candidate3;
+            let dominated = false;
+            for (let t = first; t < trackedEnd; t++) {
+              const token = tokens[t];
+              if (token >>> 16 <= distance && (token & 0xffff) >= length) {
+                dominated = true;
+                break;
+              }
+            }
+            if (!dominated) tokens[count++] = (length | (distance << 16)) >>> 0;
           }
         }
         if (i + 4 <= n) {
-          let candidate = head4[hash4(data, i)];
+          let candidate = head4[h4];
           for (let c = 0; c < chainLimit; c++) {
             if (candidate === NO_POSITION || best >= limit) break;
             const at = candidate;
@@ -244,16 +245,29 @@ function findMatches(data: Uint8Array, stride: number, chainLimit: number): Matc
               const length = matchLength(data, at, i, limit);
               if (length > best) {
                 best = length;
-                offer(length, i - at);
+                const distance = i - at;
+                let dominated = false;
+                for (let t = first; t < trackedEnd; t++) {
+                  const token = tokens[t];
+                  if (token >>> 16 <= distance && (token & 0xffff) >= length) {
+                    dominated = true;
+                    break;
+                  }
+                }
+                if (!dominated) tokens[count++] = (length | (distance << 16)) >>> 0;
               }
             }
-            const next = chain[at % WINDOW];
+            const next = chain[at & mask];
             if (next >= candidate) break;
             candidate = next;
           }
         }
       }
-      insert(i);
+      if (i + 4 <= n) {
+        head3[h3] = i;
+        chain[i & mask] = head4[h4];
+        head4[h4] = i;
+      }
       i++;
 
       // max_by_key((length, Reverse(distance))): the longest, nearest of the nice matches.
@@ -269,11 +283,21 @@ function findMatches(data: Uint8Array, stride: number, chainLimit: number): Matc
       }
       if (niceLength === 0) continue;
       const covered = Math.min(i - 1 + niceLength, end);
+      if (count + (covered - i) > tokens.length) {
+        const grown = new Uint32Array(Math.max(tokens.length * 2, count + (covered - i)));
+        grown.set(tokens);
+        tokens = grown;
+      }
       let remaining = niceLength - 1;
       while (i < covered) {
         starts[i] = count;
-        push(remaining, niceDistance);
-        insert(i);
+        tokens[count++] = (remaining | (niceDistance << 16)) >>> 0;
+        if (i + 4 <= n) {
+          head3[hash3(data, i)] = i;
+          const h = hash4(data, i);
+          chain[i & mask] = head4[h];
+          head4[h] = i;
+        }
         remaining--;
         i++;
       }

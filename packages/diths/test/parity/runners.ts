@@ -5,6 +5,7 @@
  */
 
 import { ALGORITHMS, DEFAULT_RECIPE, GENERATORS, OUTPUT_FORMATS, PALETTE_CATALOG, PARAMETER_RANGES, PRESETS, notPorted, resolveRecipe, runPipeline, type Image, type PipelineAssets, type ResolvedRecipe } from "../../src/core/index.ts";
+import { encodeApng } from "../../src/core/codecs/apng.ts";
 import { decodeImage, encodeImage, formatFromPath, type ExportOptions, type OutputFormatId } from "../../src/core/codecs/index.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
 
@@ -76,6 +77,17 @@ async function checkEncoded(source: Source, output: OracleOutput, format: Output
     result.checks.push("decoded");
     return;
   }
+  if (format === "kitty" && output.ref) {
+    // The PNG inside differs (v0.8.1 used fdeflate), so compare the escape keys and the payload's pixels.
+    const ours = parseKitty(new TextDecoder().decode(bytes));
+    const theirs = parseKitty(new TextDecoder().decode(await source.read(output.ref)));
+    if (ours.keys !== theirs.keys || ours.trailer !== theirs.trailer) throw new Mismatch("kitty escapes differ: got " + JSON.stringify(ours.keys + ours.trailer) + " want " + JSON.stringify(theirs.keys + theirs.trailer));
+    const a = decodeImage(ours.png);
+    const b = decodeImage(theirs.png);
+    if (a.width !== b.width || a.height !== b.height || !a.data.every((v, i) => v === b.data[i])) throw new Mismatch("kitty PNG payload decodes to different pixels");
+    result.checks.push("decoded");
+    return;
+  }
   if (!output.ref) throw new Mismatch(`${format} output differs (${bytes.length} bytes, oracle ${output.bytes}; no reference stored)`);
   const got = new TextDecoder().decode(bytes);
   const want = new TextDecoder().decode(await source.read(output.ref));
@@ -84,11 +96,31 @@ async function checkEncoded(source: Source, output: OracleOutput, format: Output
   throw new Mismatch(`${format} output differs at char ${i}: got ${JSON.stringify(got.slice(Math.max(0, i - 20), i + 40))} want ${JSON.stringify(want.slice(Math.max(0, i - 20), i + 40))}`);
 }
 
+const ESC = String.fromCharCode(27);
+
+/** The first escape's keys (without m=), what follows the last escape, and the PNG the chunks carry. */
+function parseKitty(text: string): { keys: string; trailer: string; png: Uint8Array } {
+  const chunks = [...text.matchAll(new RegExp(ESC + "_G([^;]*);([^" + ESC + "]*)", "g"))];
+  const keys = (chunks[0]?.[1] ?? "").replace(/(^|,)m=\d$/, "");
+  const last = chunks.at(-1);
+  const trailer = last ? text.slice(text.indexOf(ESC, (last.index ?? 0) + last[0].length)) : text;
+  const payload = atob(chunks.map((c) => c[2]).join(""));
+  return { keys, trailer, png: Uint8Array.from(payload, (ch) => ch.charCodeAt(0)) };
+}
+
 /** An encode/* pseudo-case: re-encode the oracle's reference pixels and compare the file. */
 async function runEncode(source: Source, manifest: Manifest, c: OracleCase, result: Result): Promise<void> {
   const output = c.outputs[0];
   const strip = await referencePixels(source, output.image!);
-  const img = { width: output.image!.width, height: output.image!.height, data: strip };
+  const { width, height, frames, delays_ms } = output.image!;
+  if (frames > 1) {
+    const size = width * height * 4;
+    const loops = c.argv.indexOf("--loops");
+    const anim = delays_ms.map((delayMs, i) => ({ image: { width, height, data: strip.slice(i * size, (i + 1) * size) }, delayMs }));
+    await checkEncoded(source, output, "png", encodeApng(anim, loops < 0 ? 0 : Number(c.argv[loops + 1]), c.argv.includes("--optimize")), result);
+    return;
+  }
+  const img = { width, height, data: strip };
   const options: ExportOptions = { ...(manifest.default_recipe.export as ExportOptions), optimize: c.argv.includes("--optimize") };
   await checkEncoded(source, output, output.format as OutputFormatId, encodeImage(img, output.format as OutputFormatId, options), result);
 }
