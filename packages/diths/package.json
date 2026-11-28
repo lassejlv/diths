@@ -1,13 +1,14 @@
 {
-  "name": "dith",
+  "name": "diths",
   "version": "0.7.0",
-  "private": true,
   "description": "Deterministic dithering for browsers, Node, Bun, Deno and Workers: the dith engine in WebAssembly behind one typed call.",
   "license": "MIT OR Apache-2.0",
+  "homepage": "https://github.com/lassejlv/diths/tree/main/packages/diths#readme",
+  "bugs": "https://github.com/lassejlv/diths/issues",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lassejlv/diths",
-    "directory": "packages/dith"
+    "url": "git+https://github.com/lassejlv/diths.git",
+    "directory": "packages/diths"
   },
   "keywords": [
     "dither",
@@ -37,15 +38,22 @@
   "files": [
     "dist",
     "README.md",
-    "llms.txt"
+    "llms.txt",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "engines": {
     "node": ">=20.16"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "wasm": "scripts/wasm.sh",
     "gen": "node scripts/gen.mjs",
     "build": "tsdown",
+    "check:version": "node scripts/version.mjs",
     "fixtures": "node scripts/fixtures.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -54,7 +62,9 @@
     "test:deno": "deno run --allow-read --allow-env test/deno.ts",
     "test:workers": "node test/workers.mjs",
     "test:cdn": "node test/cdn.mjs",
-    "size": "node scripts/size.mjs"
+    "size": "node scripts/size.mjs",
+    "prepack": "node scripts/version.mjs && cp ../../LICENSE-MIT ../../LICENSE-APACHE .",
+    "prepublishOnly": "npm run wasm && npm run build"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -15,7 +15,7 @@ crates/dith-wasm/scripts/build.sh --features full    # adds WebP, PNG optimize, 
 
 `pkg/` is an npm package with three entry points: `dith-wasm` (ES module for browsers, call `init()` first), `dith-wasm/bundler` (for bundlers that load `.wasm` imports) and `dith-wasm/node` (CommonJS, ready on import).
 
-For a typed, one-call API on top of this crate (input decoding, options as CLI flags, Workers support), use the [`dith` package](../../packages/dith/README.md).
+For a typed, one-call API on top of this crate (input decoding, options as CLI flags, Workers support), use the [`diths` npm package](../../packages/diths/README.md).
 
 ## Dither a canvas
 

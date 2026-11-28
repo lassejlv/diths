@@ -1,0 +1,170 @@
+name: npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish to npm (e.g. v0.8.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Version and registry check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      published: ${{ steps.registry.outputs.published }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Version matches the Rust workspace and the tag
+        id: version
+        working-directory: packages/diths
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          node scripts/version.mjs "$TAG"
+          echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+
+      - name: Skip when this version is already on npm
+        id: registry
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$(npm view "diths@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "::notice::diths@$VERSION is already on npm, so there is nothing to publish"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: Build, test and publish diths@${{ needs.check.outputs.version }}
+    needs: check
+    if: needs.check.outputs.published != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # OIDC for npm trusted publishing and the provenance attestation.
+      id-token: write
+    env:
+      BINARYEN_VERSION: "133"
+    defaults:
+      run:
+        working-directory: packages/diths
+    # No dependency caches here: a release build starts clean, so a poisoned cache cannot reach npm.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: npm 11.5.1 or later (trusted publishing)
+        run: |
+          if ! node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)"; then
+            npm install --global npm@^11.5.1
+          fi
+          npm --version
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install wasm-bindgen
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+
+      - name: Install wasm-opt
+        working-directory: .
+        run: |
+          curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-x86_64-linux.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Build the dith CLI (reference output and capabilities)
+        working-directory: .
+        run: cargo build --release --locked -p dith-cli
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build dith.wasm and dith-decode.wasm
+        run: bun run wasm
+
+      - name: Generated types and option tables are current
+        run: node scripts/gen.mjs --check
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Build with tsdown
+        run: bun run build
+
+      - name: CLI reference fixtures
+        run: bun run fixtures
+
+      - name: Test (Node)
+        run: bun run test
+
+      - name: Test (Bun)
+        run: bun run test:bun
+
+      - name: Test (Deno)
+        run: bun run test:deno
+
+      - name: Test (Cloudflare Workers, workerd)
+        run: bun run test:workers
+
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Test (headless Chromium, through Vite)
+        run: bun run test:browser
+
+      - name: Test (headless Chromium, no bundler)
+        run: bun run test:cdn
+
+      - name: Publish to npm
+        env:
+          # Trusted publishing (OIDC) is tried first; this token is the fallback for the first
+          # publish, before a trusted publisher can be configured. Empty once the secret is removed.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          tag=latest
+          case "$VERSION" in *-*) tag=next ;; esac
+          npm publish --provenance --access public --tag "$tag"

@@ -151,13 +151,13 @@ jobs:
           node crates/dith-wasm/scripts/parity.mjs "$RUNNER_TEMP/pkg-full/node" full
 
   js:
-    name: JavaScript (packages/dith)
+    name: JavaScript (packages/diths)
     runs-on: ubuntu-latest
     env:
       BINARYEN_VERSION: "133"
     defaults:
       run:
-        working-directory: packages/dith
+        working-directory: packages/diths
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -200,6 +200,9 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Version matches the Rust workspace
+        run: node scripts/version.mjs
 
       - name: Build dith.wasm and dith-decode.wasm
         run: bun run wasm
