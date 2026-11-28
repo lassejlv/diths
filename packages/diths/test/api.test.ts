@@ -69,7 +69,7 @@ describe("inputs", () => {
     URL.revokeObjectURL(url);
   });
   test("every encoded format decodes", async () => {
-    for (const name of ["png", "gif", "webp", ...(info.decoders.length ? ["jpeg"] : [])] as const) {
+    for (const name of ["png", "gif", "webp", "jpeg"] as const) {
       const out = await dither(input(name), "pico8");
       expect(out.source).toEqual(name === "jpeg" ? { width: 1280, height: 720 } : { width: 400, height: 300 });
     }
@@ -230,7 +230,9 @@ describe("errors", () => {
     expect(err.code).toBe("INVALID_ARGUMENT");
     expect(err.suggestion).not.toBe("");
   });
-  test("init options after the first load are refused", async () => {
-    expect((await fails(init({ decoders: true }))).code).toBe("INVALID_ARGUMENT");
+  test("init() is a harmless leftover from the WebAssembly builds", async () => {
+    expect(await init({ decoders: true })).toEqual(info);
+    expect(info.decoders).toEqual(["png", "jpeg", "gif", "webp", "bmp", "tiff"]);
+    expect(info.formats).toEqual(["png", "svg", "gif", "webp", "jpeg", "bmp", "tiff"]);
   });
 });

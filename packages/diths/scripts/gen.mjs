@@ -67,7 +67,7 @@ const DITHER = [
   ["background", "--background", "preprocess.background", "string", "Hex color transparent pixels are flattened onto with `alphaMode: \"flatten\"`."],
   ["svgShape", "--svg-shape", "export.svg_shape", "SvgShape", "Vector primitive for `toSVG()`."],
   ["svgSkipBg", "--svg-skip-bg", "export.svg_skip_bg", "boolean", "Leave the dominant background color out of `toSVG()`."],
-  ["optimize", "--optimize", "export.optimize", "boolean", "Smallest lossless PNG from `toPNG()` (palette, filter and Zopfli search); pixels are identical. Needs a dith-wasm build with the `png-optimize` feature."],
+  ["optimize", "--optimize", "export.optimize", "boolean", "Smallest lossless PNG from `toPNG()` (palette, filter and Zopfli search); pixels are identical."],
 ];
 
 // Options of `generate()` beyond the dither options. Defaults are the `dith generate` ones.

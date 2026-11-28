@@ -1,13 +1,13 @@
 # diths (the dith engine for JavaScript)
 
-> Deterministic dithering in WebAssembly for browsers, Node >= 20.16, Bun, Deno and Cloudflare Workers. One call, `dither(input, options)`, gives the same pixels and the same PNG bytes as the `dith` CLI with the same flags. ESM only, zero dependencies, fully typed.
+> Deterministic dithering in pure TypeScript (no WebAssembly) for browsers, Node >= 20.16, Bun, Deno and Cloudflare Workers. One call, `dither(input, options)`, gives the same pixels and the same PNG bytes as the `dith` CLI with the same flags. ESM only, zero dependencies, fully typed.
 
 ## Use
 
 `npm install diths` (or `bun add diths`, `deno add npm:diths`).
 
 ```js
-import { dither, generate, recipe, presets, palettes, algorithms, generators, init, DithError } from "diths";
+import { dither, generate, recipe, presets, palettes, algorithms, generators, DithError } from "diths";
 
 const out = await dither(input, { preset: "manga" });       // or dither(input, "manga")
 out.width; out.height; out.data;                            // RGBA Uint8ClampedArray
@@ -17,11 +17,10 @@ out.toPNG(); out.toGIF();                                   // Uint8Array, byte-
 out.toSVG({ svgShape: "circle" });                          // string
 out.toImageData(); out.toBlob("png"); out.toDataURL("png"); // png | gif | svg
 out.drawTo(canvas, { scale: 4 });                          // crisp pixels into a <canvas>, OffscreenCanvas or 2D context
-out.encode("png");                                          // any format init() lists
+out.encode("webp");                                         // png, gif, svg, webp, jpeg, bmp or tiff
 
 const orb = await generate("sphere", { preset: "risograph", canvasWidth: 800, canvasHeight: 600 });
 const full = await recipe({ preset: "gameboy", pixelSize: 3 });  // like --emit-recipe, renders nothing
-const info = await init();  // optional: { version, formats, decoders }; init({ wasm: url | bytes }) or init({ decoders: true })
 ```
 
 All functions are async. Results are synchronous objects.
@@ -103,15 +102,14 @@ Ask the library instead of guessing: `presets()` (id, name, description, tags, a
 
 ## Errors
 
-Every failure throws `DithError` (`instanceof DithError`): `code`, `message`, `suggestion`, `validValues?`. `err.toJSON()` returns the CLI's envelope `{ status: "error", code, message, suggestion, valid_values? }`. Codes: `INVALID_ARGUMENT` (out-of-range value with the range in the message, unknown option, unknown choice, unreadable input, init options after loading), `UNKNOWN_PRESET`, `UNKNOWN_PALETTE`, `INVALID_HEX_COLOR`, `PALETTE_TOO_FEW_COLORS`, `INVALID_RECIPE_JSON`, `RUNTIME_ERROR` (corrupt image data). Fix the option named in the message and retry; `validValues` lists the accepted values when the set is finite.
+Every failure throws `DithError` (`instanceof DithError`): `code`, `message`, `suggestion`, `validValues?`. `err.toJSON()` returns the CLI's envelope `{ status: "error", code, message, suggestion, valid_values? }`. Codes: `INVALID_ARGUMENT` (out-of-range value with the range in the message, unknown option, unknown choice, unreadable input), `UNKNOWN_PRESET`, `UNKNOWN_PALETTE`, `INVALID_HEX_COLOR`, `PALETTE_TOO_FEW_COLORS`, `INVALID_RECIPE_JSON`, `RUNTIME_ERROR` (corrupt image data). Fix the option named in the message and retry; `validValues` lists the accepted values when the set is finite.
 
-## Runtimes and loading
+## Runtimes
 
-- Browsers load `dith.wasm` (266 KB brotli) and decode encoded images with the browser. Browser JPEG decoding and canvas alpha differ slightly from the CLI's; `await init({ decoders: true })` before the first call loads `dith-decode.wasm` (381 KB brotli) for CLI-identical decoding. Opaque PNG, GIF and WebP are identical either way.
-- Node, Bun, Deno and Workers load `dith-decode.wasm`, which decodes PNG, JPEG, GIF and WebP. Other formats fail with `INVALID_ARGUMENT`: decode them yourself and pass pixels.
-- Cloudflare Workers: the package's `workerd` export condition imports the .wasm as a module; nothing to configure.
-- Bundlers: Vite 5 to 8, in dev and build (and webpack 5, untested), find the .wasm through `new URL(..., import.meta.url)`. Otherwise serve `dith/dith.wasm` yourself and call `init({ wasm: "/path/dith.wasm" })`.
-- Deno needs `--allow-read` to load the .wasm and local files.
+- One build of plain ES modules for every runtime: no WebAssembly, nothing to load or configure. Bundlers (Vite 5 to 8, dev and build), a plain `<script type="module">`, Node, Bun, Deno and Cloudflare Workers take it as is.
+- Encoded PNG, JPEG, GIF, WebP, BMP and TIFF decode with dith's own decoders (TypeScript ports of the CLI's), so pixels match the CLI everywhere, JPEG and alpha included. Browsers fall back to the platform for other formats (SVG, AVIF); elsewhere those fail with `INVALID_ARGUMENT`: decode them yourself and pass pixels.
+- Deno needs `--allow-read` for local files.
+- `init()` is a leftover from the WebAssembly builds: it ignores its options and resolves to `{ version, formats, decoders }`.
 
 ## Rules of thumb
 

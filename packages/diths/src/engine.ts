@@ -1,0 +1,195 @@
+/**
+ * The engine behind the public API: the pure-TypeScript port of dith-core in ./core, with the call
+ * shapes the API layer uses (recipes and results as plain JSON-like objects, as the CLI prints
+ * them). No WebAssembly: every runtime runs the same code and gets the CLI's exact pixels and bytes.
+ */
+
+import { ALGORITHMS, GENERATORS, PALETTE_CATALOG, PRESETS } from "./core/catalog.ts";
+import { decodeImage, encodeImage, sniffImageFormat, type OutputFormatId } from "./core/codecs/index.ts";
+import { builtinPreset } from "./core/preset.ts";
+import { inflateParams } from "./core/generate/command.ts";
+import { generatePattern, PATTERNS, type GenerateOptions, type Pattern } from "./core/generate/index.ts";
+import { f32 } from "./core/math/f32.ts";
+import { runPipeline, type PipelineOutput } from "./core/pipeline.ts";
+import { DEFAULT_RECIPE } from "./core/catalog.ts";
+import { parseRecipeJson, recipeToPlain, resolveRecipe, stripPhotoPrep } from "./core/recipe.ts";
+import type { Image, ResolvedRecipe } from "./core/types.ts";
+import { DithError, invalid } from "./errors.ts";
+import type { ColorUsage, DithInfo, Recipe, Rgb } from "./types.ts";
+import { VERSION } from "./version.ts";
+
+/** Formats result.encode() writes. */
+export const FORMATS: readonly string[] = ["png", "svg", "gif", "webp", "jpeg", "bmp", "tiff"];
+/** Encoded formats the engine decodes itself, exactly as the dith CLI does. */
+export const DECODERS: readonly string[] = ["png", "jpeg", "gif", "webp", "bmp", "tiff"];
+/** Largest generated canvas a side. */
+const MAX_CANVAS = 16_384;
+
+/** A rendered result as the API layer consumes it. */
+export interface Rendered {
+  rgba: Uint8ClampedArray;
+  width: number;
+  height: number;
+  palette: string[];
+  histogram: ColorUsage[];
+  source: { width: number; height: number };
+  working: { width: number; height: number };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Deep-merge patch over base: objects merge key by key, anything else replaces. */
+function merge(base: unknown, patch: unknown): unknown {
+  if (!isPlainObject(base) || !isPlainObject(patch)) return patch;
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(patch)) out[key] = key in out ? merge(out[key], value) : value;
+  return out;
+}
+
+/** The default recipe as plain JSON-like data. */
+function defaults(): Record<string, unknown> {
+  return recipeToPlain(resolveRecipe(DEFAULT_RECIPE as Partial<ResolvedRecipe>));
+}
+
+/** A complete recipe from a partial one: missing fields, nested ones included, take the CLI's defaults. */
+function resolve(partial: unknown): ResolvedRecipe {
+  return parseRecipeJson(JSON.stringify(merge(defaults(), partial ?? {})));
+}
+
+/** The recipe of a built-in preset; procedural drops photo preparation, as dith generate --preset does. */
+export function preset(name: string, procedural = false): Recipe {
+  const recipe = builtinPreset(name.trim().toLowerCase().replaceAll(" ", "-")).recipe;
+  if (procedural) stripPhotoPrep(recipe);
+  return recipeToPlain(recipe) as Recipe;
+}
+
+/**
+ * A recipe argument resolved to the complete recipe dith apply --emit-recipe prints: a preset
+ * name, recipe JSON text, or a (partial) recipe object.
+ */
+export function recipe(spec: Recipe | string | undefined): Recipe {
+  if (typeof spec === "string") {
+    const text = spec.trim();
+    if (!text.startsWith("{")) return preset(text);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return recipeToPlain(parseRecipeJson(text)) as Recipe;
+    }
+    return recipeToPlain(resolve(parsed)) as Recipe;
+  }
+  return recipeToPlain(resolve(spec)) as Recipe;
+}
+
+function asImage(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number): Image {
+  const expected = width * height * 4;
+  if (!(width > 0) || !(height > 0) || rgba.length !== expected) {
+    throw invalid("rgba", "expected " + width + "x" + height + "x4 = " + expected + " bytes of RGBA, got " + rgba.length);
+  }
+  return { width, height, data: new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength) };
+}
+
+function rendered(out: PipelineOutput): Rendered {
+  return {
+    rgba: new Uint8ClampedArray(out.image.data.buffer, out.image.data.byteOffset, out.image.data.byteLength),
+    width: out.image.width,
+    height: out.image.height,
+    palette: out.palette.hexColors(),
+    histogram: out.histogram,
+    source: { width: out.sourceWidth, height: out.sourceHeight },
+    working: { width: out.workingWidth, height: out.workingHeight },
+  };
+}
+
+/** Run the dith pipeline (preprocess, palette, dither, finalize) on RGBA pixels with a complete recipe. */
+export function dither(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number, plain: Recipe): Rendered {
+  const img = asImage(rgba, width, height);
+  return rendered(runPipeline({ ...img, data: img.data.slice() }, resolve(plain)));
+}
+
+/** Generator options as the API layer builds them (dith generate's source flags, snake_case). */
+export type GenerateSource = Record<string, unknown>;
+
+/** Draw a procedural source as dith generate does, then dither it with a complete recipe. */
+export function generate(source: GenerateSource, plain: Recipe): Rendered {
+  const pattern = source.pattern as string;
+  if (!(PATTERNS as readonly string[]).includes(pattern)) throw invalid("pattern", "unknown generator '" + pattern + "'", PATTERNS);
+  const width = (source.width as number | undefined) ?? 640;
+  const height = (source.height as number | undefined) ?? 480;
+  for (const [field, value] of [
+    ["width", width],
+    ["height", height],
+  ] as const) {
+    if (!(Number.isInteger(value) && value >= 1 && value <= MAX_CANVAS)) throw invalid(field, "must be in 1..=" + MAX_CANVAS + " (got " + value + ")");
+  }
+  const inflate = (source.inflate ?? {}) as Record<string, number | undefined>;
+  const options: GenerateOptions = {
+    pattern: pattern as Pattern,
+    width,
+    height,
+    angle: f32((source.angle as number | undefined) ?? 135),
+    frequency: f32((source.frequency as number | undefined) ?? 1),
+    stops: source.stops as Rgb[],
+    seed: (source.seed as number | bigint | undefined) ?? 42,
+    phase: f32((source.phase as number | undefined) ?? 0),
+    motion_amplitude: f32((source.motion_amplitude as number | undefined) ?? 1),
+    inflate: inflateParams("sphere", {
+      depth: inflate.depth,
+      specular: inflate.specular,
+      rim: inflate.rim,
+      ambient: inflate.ambient,
+      blend: inflate.blend,
+      groundShadow: inflate.ground_shadow,
+    }),
+  };
+  return rendered(runPipeline(generatePattern(options), resolve(plain)));
+}
+
+/** Encode RGBA pixels as file bytes, the same bytes dith apply -o out.<format> writes. */
+export function encode(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number, format: string, exportOptions: Recipe["export"] = {}): Uint8Array {
+  if (!FORMATS.includes(format)) throw invalid("format", "'" + format + "' is not an output format of diths", FORMATS);
+  const options = resolve({ export: exportOptions }).export;
+  return encodeImage(asImage(rgba, width, height), format as OutputFormatId, options);
+}
+
+/** Whether bytes are in a format the engine decodes. */
+export function decodes(bytes: Uint8Array): boolean {
+  return sniffImageFormat(bytes) !== null;
+}
+
+/** Decode PNG, JPEG, GIF (first frame), WebP, BMP or TIFF bytes to RGBA, as the dith CLI reads files. */
+export function decode(bytes: Uint8Array): { rgba: Uint8ClampedArray; width: number; height: number } {
+  if (!decodes(bytes)) {
+    throw new DithError("INVALID_ARGUMENT", "invalid argument 'input': the bytes are not a PNG, JPEG, GIF, WebP, BMP or TIFF image", "Pass PNG, JPEG, GIF, WebP, BMP or TIFF bytes, or decode the image yourself and pass RGBA pixels.", [...DECODERS]);
+  }
+  const img = decodeImage(bytes);
+  return { rgba: new Uint8ClampedArray(img.data.buffer, img.data.byteOffset, img.data.byteLength), width: img.width, height: img.height };
+}
+
+/** Built-in presets, each with its full recipe. */
+export function presets(): unknown[] {
+  return PRESETS.map(({ id, name, description, tags, algorithm, recipe: r }) => structuredClone({ id, name, description, tags, algorithm, recipe: r }));
+}
+
+/** Built-in palettes with their colors. */
+export function palettes(): unknown[] {
+  return structuredClone(PALETTE_CATALOG) as unknown[];
+}
+
+/** Dither algorithms. */
+export function algorithms(): unknown[] {
+  return structuredClone(ALGORITHMS) as unknown[];
+}
+
+/** Procedural generators. */
+export function generators(): unknown[] {
+  return structuredClone(GENERATORS) as unknown[];
+}
+
+/** What the engine can do. */
+export function info(): DithInfo {
+  return { version: VERSION, formats: [...FORMATS], decoders: [...DECODERS] };
+}

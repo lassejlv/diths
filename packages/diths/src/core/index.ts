@@ -1,7 +1,7 @@
 /**
  * The pure-TypeScript dith engine, ported from crates/dith-core v0.8.1 behind the oracle in
- * packages/diths/oracle/. Internal until the switch: the public API in src/index.ts still runs the
- * WebAssembly build. Layout, ownership and conventions: packages/diths/CONTRIBUTING-PORT.md.
+ * packages/diths/oracle/. The public API in src/index.ts runs on it through src/engine.ts.
+ * Layout, ownership and conventions: packages/diths/CONTRIBUTING-PORT.md.
  */
 
 export { ALGORITHMS, DEFAULT_RECIPE, GENERATORS, OUTPUT_FORMATS, PALETTE_CATALOG, PARAMETER_RANGES, PRESETS } from "./catalog.ts";

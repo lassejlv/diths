@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// The package version follows the Rust workspace version ([workspace.package] in Cargo.toml).
-// Exits 1 when they differ, or when a tag is given (v0.8.0) that names another version.
+// The package version follows the Rust workspace version ([workspace.package] in Cargo.toml), and
+// src/version.ts (what init() reports) follows the package. Exits 1 when they differ, or when a tag
+// is given (v0.8.0) that names another version.
 //
 //   node scripts/version.mjs [tag]
 import { readFileSync } from "node:fs";
@@ -17,6 +18,11 @@ if (!cargo) {
 }
 if (pkg !== cargo) {
   console.error(`package.json is ${pkg} but the Rust workspace is ${cargo}: set "version" in packages/diths/package.json to "${cargo}"`);
+  process.exit(1);
+}
+const source = readFileSync(resolve(here, "src/version.ts"), "utf8").match(/VERSION = "([^"]+)"/)?.[1];
+if (source !== pkg) {
+  console.error(`src/version.ts says ${source} but package.json is ${pkg}: set VERSION in src/version.ts to "${pkg}"`);
   process.exit(1);
 }
 if (tag !== undefined && tag !== cargo) {

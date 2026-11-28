@@ -2,18 +2,19 @@
 // Write test/fixtures/fixtures.json: input images in every format the tests decode, and the
 // SHA-256 of what the native dith CLI writes for each case. Every runtime's tests compare their
 // output with these hashes, so passing tests mean byte-identical output to the CLI and to each
-// other. Needs the dith binary ($DITH, else target/release/dith) and wasm/ from scripts/wasm.sh.
+// other. Needs the dith binary ($DITH, else target/release/dith).
 //
 // The cases include the paths that call powf, exp, sin and cos (gamma, saturation, grayscale,
 // blur, resizing, adaptive palettes, ostromoukhov and the curved generators): dith-core computes
-// those with dith_core::detmath, so native and wasm agree to the bit there too.
+// those with dith_core::detmath, which the TypeScript core ports bit for bit.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import init, { decode, encode } from "../wasm/dith_wasm.js";
+import { decodeImage, encodeImage } from "../src/core/codecs/index.ts";
+import { DEFAULT_RECIPE } from "../src/core/catalog.ts";
 
 const here = resolve(import.meta.dirname, "..");
 const root = resolve(here, "../..");
@@ -21,18 +22,18 @@ const dith = process.env.DITH ?? resolve(root, "target/release/dith");
 const work = mkdtempSync(join(tmpdir(), "dith-fixtures-"));
 const run = (...args) => execFileSync(dith, args, { cwd: work, stdio: ["ignore", "pipe", "inherit"] });
 
-await init({ module_or_path: readFileSync(join(here, "wasm/dith-decode.wasm")) });
-
 // A 400x300 crop of the intro poster, as a true-color PNG, plus a copy with an alpha ramp.
 const jpeg = readFileSync(join(root, "assets/intro-poster.jpg"));
-const poster = decode(jpeg);
+const decoded = decodeImage(jpeg);
+const poster = { rgba: decoded.data, width: decoded.width, height: decoded.height };
 const [cw, ch, x0, y0] = [400, 300, 440, 210];
 const crop = new Uint8Array(cw * ch * 4);
 for (let y = 0; y < ch; y++) crop.set(poster.rgba.subarray(((y0 + y) * poster.width + x0) * 4, ((y0 + y) * poster.width + x0 + cw) * 4), y * cw * 4);
 const alpha = crop.slice();
 for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) alpha[(y * cw + x) * 4 + 3] = Math.round((x / (cw - 1)) * 255);
 
-const inputs = { jpeg, png: Buffer.from(encode(crop, cw, ch, "png")), alpha: Buffer.from(encode(alpha, cw, ch, "png")) };
+const png = (data) => Buffer.from(encodeImage({ width: cw, height: ch, data }, "png", DEFAULT_RECIPE.export));
+const inputs = { jpeg, png: png(crop), alpha: png(alpha) };
 writeFileSync(join(work, "in.jpg"), inputs.jpeg);
 writeFileSync(join(work, "in.png"), inputs.png);
 writeFileSync(join(work, "alpha.png"), inputs.alpha);

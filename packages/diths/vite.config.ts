@@ -6,7 +6,7 @@ export default defineConfig({
     projects: [
       { test: { name: "node", include: ["test/*.test.ts"] } },
       {
-        // Headless Chromium through Vite, so this also checks that a bundler finds the package's .wasm.
+        // Headless Chromium through Vite, so this also checks that a bundler takes the package as is.
         test: {
           name: "browser",
           include: ["test/*.test.ts", "test/browser/*.ts"],

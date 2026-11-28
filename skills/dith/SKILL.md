@@ -139,7 +139,7 @@ With `--json`, errors go to stderr as `{"status":"error","code","message","sugge
 
 ## Use from JavaScript
 
-When the work runs in a browser, Node, Bun, Deno or a Cloudflare Worker instead of a shell, use the `diths` npm package (`npm install diths`; WebAssembly, zero dependencies, source in the repository's `packages/diths`). Options are the CLI flags in camelCase, and output is byte-identical to the CLI's:
+When the work runs in a browser, Node, Bun, Deno or a Cloudflare Worker instead of a shell, use the `diths` npm package (`npm install diths`; pure TypeScript, zero dependencies, source in the repository's `packages/diths`). Options are the CLI flags in camelCase, and output is byte-identical to the CLI's:
 
 ```js
 import { dither, generate } from "diths";

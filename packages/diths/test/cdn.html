@@ -10,8 +10,8 @@
     const { inputs, cases } = await (await fetch("./fixtures/fixtures.json")).json();
     const info = await init();
     const results = [];
-    for (const c of cases.filter((c) => c.input !== "jpeg" && c.input !== "alpha")) {
-      const out = c.generate ? await generate(c.generate, c.options) : await dither(`data:image/png;base64,${inputs[c.input]}`, c.options);
+    for (const c of cases) {
+      const out = c.generate ? await generate(c.generate, c.options) : await dither(`data:application/octet-stream;base64,${inputs[c.input]}`, c.options);
       const bytes = c.format === "svg" ? new TextEncoder().encode(out.toSVG()) : c.format === "gif" ? out.toGIF() : out.toPNG();
       results.push({ id: c.id, ok: (await hex(bytes)) === c.sha256 });
     }

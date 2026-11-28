@@ -90,7 +90,7 @@ export interface DitherOptions {
   svgShape?: SvgShape;
   /** Leave the dominant background color out of `toSVG()`. Default `false`. CLI `--svg-skip-bg`, recipe `export.svg_skip_bg`. */
   svgSkipBg?: boolean;
-  /** Smallest lossless PNG from `toPNG()` (palette, filter and Zopfli search); pixels are identical. Needs a dith-wasm build with the `png-optimize` feature. Default `false`. CLI `--optimize`, recipe `export.optimize`. */
+  /** Smallest lossless PNG from `toPNG()` (palette, filter and Zopfli search); pixels are identical. Default `false`. CLI `--optimize`, recipe `export.optimize`. */
   optimize?: boolean;
 }
 

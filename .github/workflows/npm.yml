@@ -65,8 +65,6 @@ jobs:
       contents: read
       # OIDC for npm trusted publishing and the provenance attestation.
       id-token: write
-    env:
-      BINARYEN_VERSION: "133"
     defaults:
       run:
         working-directory: packages/diths
@@ -79,8 +77,6 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
 
       - name: Install Node
         uses: actions/setup-node@v7
@@ -104,17 +100,6 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Install wasm-bindgen
-        uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-bindgen@0.2.130
-
-      - name: Install wasm-opt
-        working-directory: .
-        run: |
-          curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/binaryen-version_${BINARYEN_VERSION}-x86_64-linux.tar.gz" | tar xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
-
       - name: Build the dith CLI (reference output and capabilities)
         working-directory: .
         run: cargo build --release --locked -p dith-cli
@@ -122,9 +107,6 @@ jobs:
       - name: Install dependencies (workspace root)
         working-directory: .
         run: bun install --frozen-lockfile
-
-      - name: Build dith.wasm and dith-decode.wasm
-        run: bun run wasm
 
       - name: Generated types and option tables are current
         run: node scripts/gen.mjs --check

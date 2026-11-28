@@ -10,10 +10,7 @@ const mf = new Miniflare({
   modules: true,
   modulesRoot: here,
   scriptPath: resolve(here, "test/worker.js"),
-  modulesRules: [
-    { type: "ESModule", include: ["**/*.js"] },
-    { type: "CompiledWasm", include: ["**/*.wasm"] },
-  ],
+  modulesRules: [{ type: "ESModule", include: ["**/*.js"] }],
   compatibilityDate: "2026-08-01",
 });
 

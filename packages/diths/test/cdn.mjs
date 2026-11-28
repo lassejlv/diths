@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // No bundler: serve the package as static files and load dist/index.js from a plain
-// <script type="module"> in headless Chromium. Checks the parity cases the browser decodes
-// exactly and that only the lean dith.wasm is downloaded.
+// <script type="module"> in headless Chromium. Checks every parity case and that no .wasm is
+// downloaded.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { chromium } from "playwright";
 
 const here = resolve(import.meta.dirname, "..");
-const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json" };
 const server = createServer(async (req, res) => {
   try {
     const body = await readFile(resolve(here, `.${new URL(req.url, "http://x").pathname}`));
@@ -32,11 +32,11 @@ try {
     if (!r.ok) failed++;
     console.log(`${r.ok ? "ok  " : "FAIL"} ${r.id}`);
   }
-  if (result.info.decoders.length || wasm.join() !== "/dist/dith.wasm") {
+  if (wasm.length) {
     failed++;
-    console.log(`FAIL expected only /dist/dith.wasm, loaded ${wasm.join(", ")}`);
+    console.log(`FAIL expected no .wasm, loaded ${wasm.join(", ")}`);
   }
-  console.log(`no-bundler page: ${result.results.length - failed} passed, ${failed} failed; loaded ${wasm.join(", ")}`);
+  console.log(`no-bundler page: ${result.results.length - failed} passed, ${failed} failed (decoders: ${result.info.decoders.join(", ")})`);
 } finally {
   await browser.close();
   server.close();
