@@ -4,7 +4,7 @@
  */
 
 /** High 32 bits of the 64-bit product of two u32 values. */
-function mulHi(a: number, b: number): number {
+export function mulHi(a: number, b: number): number {
   const a0 = a & 0xffff;
   const a1 = a >>> 16;
   const b0 = b & 0xffff;
@@ -25,6 +25,12 @@ export class SplitMix64 {
     const s = BigInt(seed) & 0xffffffffffffffffn;
     this.#hi = (Number(s >> 32n) ^ xorHi) >>> 0;
     this.#lo = (Number(s & 0xffffffffn) ^ xorLo) >>> 0;
+  }
+
+  /** Restart from the u64 state `hi << 32 | lo` (u32 halves), as `SplitMix64::new` does, without allocating. */
+  reseed(hi: number, lo: number): void {
+    this.#hi = hi >>> 0;
+    this.#lo = lo >>> 0;
   }
 
   /** Advance and leave the u64 output in out[0] (high) and out[1] (low). */
