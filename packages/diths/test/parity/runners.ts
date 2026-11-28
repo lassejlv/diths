@@ -127,8 +127,9 @@ function checkDryRun(c: OracleCase, recipe: ResolvedRecipe, assets: PipelineAsse
  * Check encoded bytes against an oracle output: the same bytes, or (for image formats) bytes that
  * decode to the same pixels the oracle's file decodes to.
  */
-export async function checkEncoded(source: Source, output: OracleOutput, format: OutputFormatId, bytes: Uint8Array, result: Result): Promise<void> {
+export async function checkEncoded(source: Source, output: OracleOutput, format: OutputFormatId, bytes: Uint8Array, result: Result, noLarger = false): Promise<void> {
   result.sizes = [{ format, bytes: bytes.length, oracle: output.bytes }];
+  if (noLarger && bytes.length > output.bytes) throw new Mismatch("--optimize output is " + bytes.length + " bytes, larger than v0.8.1's " + output.bytes);
   if ((await sha256(bytes)) === output.sha256) {
     result.checks.push("bytes");
     return;
@@ -180,12 +181,12 @@ async function runEncode(source: Source, manifest: Manifest, c: OracleCase, resu
     const size = width * height * 4;
     const loops = c.argv.indexOf("--loops");
     const anim = delays_ms.map((delayMs, i) => ({ image: { width, height, data: strip.slice(i * size, (i + 1) * size) }, delayMs }));
-    await checkEncoded(source, output, "png", encodeApng(anim, loops < 0 ? 0 : Number(c.argv[loops + 1]), c.argv.includes("--optimize")), result);
+    await checkEncoded(source, output, "png", encodeApng(anim, loops < 0 ? 0 : Number(c.argv[loops + 1]), c.argv.includes("--optimize")), result, c.argv.includes("--optimize"));
     return;
   }
   const img = { width, height, data: strip };
   const options: ExportOptions = { ...(manifest.default_recipe.export as ExportOptions), optimize: c.argv.includes("--optimize") };
-  await checkEncoded(source, output, output.format as OutputFormatId, encodeImage(img, output.format as OutputFormatId, options), result);
+  await checkEncoded(source, output, output.format as OutputFormatId, encodeImage(img, output.format as OutputFormatId, options), result, options.optimize);
 }
 
 /**
@@ -212,7 +213,7 @@ async function checkRender(source: Source, c: OracleCase, recipe: ResolvedRecipe
   if (report.palette_colors) same(out.palette.hexColors(), report.palette_colors, "palette_colors");
   same(out.histogram.map((u) => u.hex + ":" + u.pixels), report.color_usage, "color_usage");
   result.checks.push("report");
-  await checkEncoded(source, output, format, encodeImage(out.image, format, recipe.export), result);
+  await checkEncoded(source, output, format, encodeImage(out.image, format, recipe.export), result, recipe.export.optimize);
 }
 
 async function runDecode(source: Source, c: OracleCase, result: Result): Promise<void> {

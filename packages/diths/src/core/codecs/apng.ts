@@ -6,11 +6,12 @@
  * indexed scanlines unfiltered, truecolor ones with the MinSum filter, deflate.ts at default effort.
  */
 
-import { DithError, notPorted } from "../errors.ts";
+import { DithError } from "../errors.ts";
 import { crop } from "../preprocess/resample.ts";
 import type { Frame, Image } from "../types.ts";
 import { EFFORT_DEFAULT, EFFORT_TRIAL, zlibCompress } from "./deflate.ts";
-import { concatBytes, PNG_SIGNATURE, pngChunk, pngLayout, pngScanlines, type PngLayout } from "./png.ts";
+import { concatBytes, pngChunk, pngHeader, pngLayout, pngScanlines, type PngLayout } from "./png.ts";
+import { recompressMax } from "./png-optimize.ts";
 
 /** The CLI's suggestion for runtime errors. */
 const RETRY = "Verify input/output paths and permissions, or retry with --dry-run --json.";
@@ -200,7 +201,6 @@ function be32(out: Uint8Array, at: number, v: number): void {
  */
 export function encodeApng(frames: readonly Frame[], loops: number, optimize: boolean): Uint8Array {
   if (frames.length === 0) throw new DithError("RUNTIME_ERROR", "cannot encode APNG from empty frame list", RETRY);
-  if (optimize) notPorted("optimize");
   const { width: w, height: h } = frames[0].image;
   frames.forEach((f, i) => {
     if (f.image.width !== w || f.image.height !== h) {
@@ -211,41 +211,28 @@ export function encodeApng(frames: readonly Frame[], loops: number, optimize: bo
     const [x, y, rw, rh] = i === 0 ? [0, 0, w, h] : changedRegion(frames[i - 1].image, f.image);
     return { x, y, pixels: i === 0 && rw === w && rh === h ? f.image : crop(f.image, x, y, rw, rh), over: false };
   });
-  const layout = blendUnchangedOver(
+  let layout = blendUnchangedOver(
     pngLayout(frames.map((f) => f.image)),
     frames,
     stored,
   );
+  const bpp = layout.kind === "indexed" ? 1 : layout.kind === "rgb" ? 3 : 4;
+  const streams = stored.map((part) => ({ ...pixelData(part.pixels, layout), width: part.pixels.width }));
+  let zlibs: Uint8Array[];
+  if (optimize) {
+    const depth = layout.kind === "indexed" ? (layout.palette.length <= 2 ? 1 : layout.palette.length <= 4 ? 2 : layout.palette.length <= 16 ? 4 : 8) : 8;
+    const result = recompressMax(streams, layout.kind === "indexed" ? layout.palette : null, depth, bpp);
+    if (result.palette) layout = { kind: "indexed", palette: result.palette };
+    zlibs = result.zlib;
+  } else {
+    zlibs = streams.map((s) => zlibCompress(filterScanlines(s.raw, s.rowLen, bpp, layout.kind !== "indexed"), s.rowLen + 1, EFFORT_DEFAULT));
+  }
 
-  const parts: Uint8Array[] = [PNG_SIGNATURE];
-  const indexed = layout.kind === "indexed";
-  const depth = indexed ? (layout.palette.length <= 2 ? 1 : layout.palette.length <= 4 ? 2 : layout.palette.length <= 16 ? 4 : 8) : 8;
-  const ihdr = new Uint8Array(13);
-  be32(ihdr, 0, w);
-  be32(ihdr, 4, h);
-  ihdr[8] = depth;
-  ihdr[9] = indexed ? 3 : layout.kind === "rgb" ? 2 : 6;
-  parts.push(pngChunk("IHDR", ihdr));
+  const parts = pngHeader(w, h, layout);
   const actl = new Uint8Array(8);
   be32(actl, 0, frames.length);
   be32(actl, 4, loops);
-  parts.push(pngChunk("acTL", actl));
-  if (indexed) {
-    const plte = new Uint8Array(layout.palette.length * 3);
-    const alphas: number[] = [];
-    layout.palette.forEach((c, i) => {
-      plte[i * 3] = c & 255;
-      plte[i * 3 + 1] = (c >>> 8) & 255;
-      plte[i * 3 + 2] = (c >>> 16) & 255;
-    });
-    for (const c of layout.palette) {
-      if (c >>> 24 === 255) break;
-      alphas.push(c >>> 24);
-    }
-    parts.push(pngChunk("PLTE", plte));
-    if (alphas.length) parts.push(pngChunk("tRNS", Uint8Array.from(alphas)));
-  }
-  const bpp = indexed ? 1 : layout.kind === "rgb" ? 3 : 4;
+  parts.splice(2, 0, pngChunk("acTL", actl));
   let sequence = 0;
   stored.forEach((part, i) => {
     const fctl = new Uint8Array(26);
@@ -262,8 +249,7 @@ export function encodeApng(frames: readonly Frame[], loops: number, optimize: bo
     fctl[24] = 0;
     fctl[25] = part.over ? 1 : 0;
     parts.push(pngChunk("fcTL", fctl));
-    const { raw, rowLen } = pixelData(part.pixels, layout);
-    const zlib = zlibCompress(filterScanlines(raw, rowLen, bpp, !indexed), rowLen + 1, EFFORT_DEFAULT);
+    const zlib = zlibs[i];
     if (i === 0) {
       parts.push(pngChunk("IDAT", zlib));
     } else {
