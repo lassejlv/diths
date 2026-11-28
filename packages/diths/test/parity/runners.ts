@@ -14,6 +14,7 @@ import { changedMask, diffFromMask, highlightChanges } from "../../src/core/diff
 import { loadInflateShape } from "../../src/core/generate/inflate.ts";
 import { inspectImage } from "../../src/core/inspect.ts";
 import { parseArgv, type ParsedArgv } from "./argv.ts";
+import { runAnimate } from "./run-animate.ts";
 import { comparePixels, referencePixels, sha256, type Manifest, type OracleCase, type OracleOutput, type Result, type Source } from "./harness.ts";
 
 /** A parity failure: the harness reports its message without a stack. */
@@ -382,5 +383,6 @@ export async function run(source: Source, manifest: Manifest, c: OracleCase, res
   if (command === "compare") return runCompare(source, c, result);
   if (command === "batch") return runBatch(source, c, result);
   if (command === "inspect") return runInspect(source, c, result);
+  if (command === "animate") return runAnimate(source, manifest, c, result);
   notPorted(command);
 }

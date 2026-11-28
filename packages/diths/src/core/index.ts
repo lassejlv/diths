@@ -22,6 +22,7 @@ export { defaultDisc, inflateTones, loadInflateShape, shapeFromImages, type Infl
 export { compareSource, composeContactSheet, renderCompare, resolveCompare, variantFileName, type CompareOptions, type CompareTile, type CompareVariant } from "./compare.ts";
 export { changedMask, countChangedPixels, diffFrames, diffFromMask, diffImages, highlightChanges, type FrameDiff, type FramesDiff, type ImageDiff, type PixelRect } from "./diff.ts";
 export { applyOverlays, compositeOverlay, overlayAtSize } from "./overlay.ts";
+export * from "./animate/index.ts";
 export { displayF32, displayF64, f32ToJsonNumber, jsonF32, jsonF64 } from "./math/f32.ts";
 export { builtinPreset, listPresets, normalizePresetSlug, parseSavedPreset, presetIds, presetRecipe, presetSummaryRecord, presetToJson, resolvePreset, savedPresetFile, type PresetFile, type PresetSource, type PresetSummary, type SavedPreset } from "./preset.ts";
 export { cloneRecipe, OVERLAY_OFF, overlayIsOff, parseRecipeJson, RECIPE_FLOATS, recipeFromValue, recipeRecord, recipeToJson, recipeToPlain, resolveRecipe, stripPhotoPrep } from "./recipe.ts";
