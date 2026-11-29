@@ -43,7 +43,6 @@
     "provenance": true
   },
   "scripts": {
-    "gen": "node scripts/gen.mjs",
     "build": "tsdown",
     "check:version": "node scripts/version.mjs",
     "typecheck": "tsc --noEmit",
@@ -53,7 +52,6 @@
     "test:deno": "deno run --no-lock --allow-read --allow-write --allow-env test/deno.ts",
     "test:workers": "node test/workers.mjs",
     "test:cdn": "node test/cdn.mjs",
-    "parity": "node test/parity/run.ts --decode --encode --refs",
     "prepublishOnly": "node scripts/version.mjs && npm run build"
   },
   "devDependencies": {

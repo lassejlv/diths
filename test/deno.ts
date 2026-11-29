@@ -1,4 +1,4 @@
-// Deno: the parity cases plus file-path input, run with `deno run --no-lock --allow-read --allow-write --allow-env test/deno.ts`.
+// Deno: the fixture cases plus file-path input, run with `deno run --no-lock --allow-read --allow-write --allow-env test/deno.ts`.
 import { dither, generate, init, type Generator } from "../dist/index.js";
 import { cases, input, sha256 } from "./fixtures.ts";
 

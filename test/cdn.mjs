@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // No bundler: serve the package as static files and load dist/index.js from a plain
-// <script type="module"> in headless Chromium. Checks every parity case and that no .wasm is
+// <script type="module"> in headless Chromium. Checks every fixture case and that no .wasm is
 // downloaded.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";

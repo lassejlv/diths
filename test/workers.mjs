@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cloudflare Workers: run test/worker.js in workerd (through Miniflare) and check every parity case.
+// Cloudflare Workers: run test/worker.js in workerd (through Miniflare) and check every fixture case.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Miniflare } from "miniflare";

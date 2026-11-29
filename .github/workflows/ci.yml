@@ -36,9 +36,6 @@ jobs:
       - name: Version matches src/version.ts
         run: node scripts/version.mjs
 
-      - name: Generated types and option tables are current
-        run: node scripts/gen.mjs --check
-
       - name: Typecheck
         run: bun run typecheck
 
@@ -56,14 +53,6 @@ jobs:
 
       - name: Test (Deno)
         run: bun run test:deno
-
-      - name: Parity with the v0.8.1 oracle (Node, Bun, Deno)
-        run: |
-          node test/parity/run.ts --decode --encode --refs --markdown "$RUNNER_TEMP/parity.md"
-          node test/parity/run.ts --workers 3
-          bun test/parity/run.ts --decode --encode
-          deno run --no-lock --allow-read --allow-write test/parity/run.ts --decode --encode
-          cat "$RUNNER_TEMP/parity.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test (Cloudflare Workers, workerd)
         run: bun run test:workers

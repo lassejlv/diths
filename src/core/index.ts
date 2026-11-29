@@ -1,6 +1,5 @@
 /**
- * The pure-TypeScript dith engine, ported from dith-core v0.8.1 behind the oracle in
- * packages/diths/oracle/. The public API in src/index.ts runs on it through src/engine.ts.
+ * The pure-TypeScript dith engine, ported from dith-core v0.8.1.
  * Layout, ownership and conventions: packages/diths/CONTRIBUTING-PORT.md.
  */
 

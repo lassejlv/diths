@@ -1,4 +1,4 @@
-// A Cloudflare Worker that renders one parity case per request, through the package's entry.
+// A Cloudflare Worker that renders one fixture case per request, through the package's entry.
 import { dither, generate, init } from "../dist/index.js";
 
 export default {
