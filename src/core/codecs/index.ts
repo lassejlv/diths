@@ -9,17 +9,13 @@ import type { Image, ResolvedRecipe } from "../types.ts";
 import { encodeBmp } from "./bmp.ts";
 import { neuquantQuantizer } from "./neuquant.ts";
 import { decodeGif, encodeGifFallback, encodeGifStill } from "./gif.ts";
-import { decodeBmp } from "./bmp-decode.ts";
 import { encodeJpeg } from "./jpeg.ts";
-import { decodeJpeg } from "./jpeg-decode.ts";
 import { renderKitty } from "./kitty.ts";
 import { decodePng, encodeOptimizedPng, encodePng, isPng } from "./png.ts";
 import { renderSvg } from "./svg.ts";
 import { renderAscii, renderBraille } from "./text.ts";
 import { encodeTiff } from "./tiff.ts";
-import { decodeTiff } from "./tiff-decode.ts";
 import { encodeWebp } from "./webp.ts";
-import { decodeWebp } from "./webp-decode.ts";
 
 const utf8 = new TextEncoder();
 
@@ -78,22 +74,26 @@ export function sniffImageFormat(bytes: Uint8Array): ImageFormatId | null {
   return null;
 }
 
-/** input.rs decode_image_bytes for raster formats: the first frame as RGBA8, as image::load_from_memory decodes it. */
-export function decodeImage(bytes: Uint8Array): Image {
+/**
+ * input.rs decode_image_bytes for raster formats: the first frame as RGBA8, as image::load_from_memory
+ * decodes it. PNG and GIF share their modules with the encoders; the other decoders are separate
+ * chunks, loaded the first time an image of that format comes in.
+ */
+export async function decodeImage(bytes: Uint8Array): Promise<Image> {
   const format = sniffImageFormat(bytes);
   switch (format) {
     case "png":
       return decodePng(bytes);
     case "jpeg":
-      return decodeJpeg(bytes);
+      return (await import("./jpeg-decode.ts")).decodeJpeg(bytes);
     case "gif":
       return decodeGif(bytes);
     case "webp":
-      return decodeWebp(bytes);
+      return (await import("./webp-decode.ts")).decodeWebp(bytes);
     case "bmp":
-      return decodeBmp(bytes);
+      return (await import("./bmp-decode.ts")).decodeBmp(bytes);
     case "tiff":
-      return decodeTiff(bytes);
+      return (await import("./tiff-decode.ts")).decodeTiff(bytes);
     case null:
       return notPorted("input:unknown");
     default:

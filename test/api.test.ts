@@ -73,6 +73,10 @@ describe("inputs", () => {
       const out = await dither(input(name), "pico8");
       expect(out.source).toEqual(name === "jpeg" ? { width: 1280, height: 720 } : { width: 400, height: 300 });
     }
+    const out = await dither(png, "pico8");
+    for (const format of ["bmp", "tiff"] as const) {
+      expect((await dither(out.encode(format))).source).toEqual({ width: out.width, height: out.height });
+    }
   });
 });
 

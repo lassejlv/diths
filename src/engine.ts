@@ -7,8 +7,7 @@
 import { ALGORITHMS, GENERATORS, PALETTE_CATALOG, PRESETS } from "./core/catalog.ts";
 import { decodeImage, encodeImage, sniffImageFormat, type OutputFormatId } from "./core/codecs/index.ts";
 import { builtinPreset } from "./core/preset.ts";
-import { inflateParams } from "./core/generate/command.ts";
-import { generatePattern, PATTERNS, type GenerateOptions, type Pattern } from "./core/generate/index.ts";
+import type { GenerateOptions, Pattern } from "./core/generate/index.ts";
 import { f32 } from "./core/math/f32.ts";
 import { runPipeline, type PipelineOutput } from "./core/pipeline.ts";
 import { DEFAULT_RECIPE } from "./core/catalog.ts";
@@ -16,6 +15,7 @@ import { parseRecipeJson, recipeToPlain, resolveRecipe, stripPhotoPrep } from ".
 import type { Image, ResolvedRecipe } from "./core/types.ts";
 import { DithError, invalid } from "./errors.ts";
 import type { ColorUsage, DithInfo, Recipe, Rgb } from "./types.ts";
+import { GENERATORS as PATTERNS } from "./generated.ts";
 import { VERSION } from "./version.ts";
 
 /** Formats result.encode() writes. */
@@ -126,8 +126,8 @@ export function dither(rgba: Uint8Array | Uint8ClampedArray, width: number, heig
 /** Generator options as the API layer builds them (the generator's source fields, snake_case). */
 type GenerateSource = Record<string, unknown>;
 
-/** Draw a procedural source as `generate()` does, then dither it with a complete recipe. */
-export function generate(source: GenerateSource, plain: Recipe): Rendered {
+/** Draw a procedural source as `generate()` does, then dither it with a complete recipe. The generators load on first use. */
+export async function generate(source: GenerateSource, plain: Recipe): Promise<Rendered> {
   const pattern = source.pattern as string;
   if (!(PATTERNS as readonly string[]).includes(pattern)) throw invalid("pattern", "unknown generator '" + pattern + "'", PATTERNS);
   const width = (source.width as number | undefined) ?? 640;
@@ -139,6 +139,7 @@ export function generate(source: GenerateSource, plain: Recipe): Rendered {
     if (!(Number.isInteger(value) && value >= 1 && value <= MAX_CANVAS)) throw invalid(field, "must be in 1..=" + MAX_CANVAS + " (got " + value + ")");
   }
   const inflate = (source.inflate ?? {}) as Record<string, number | undefined>;
+  const [{ generatePattern }, { inflateParams }] = await Promise.all([import("./core/generate/index.ts"), import("./core/generate/command.ts")]);
   const options: GenerateOptions = {
     pattern: pattern as Pattern,
     width,
@@ -174,11 +175,11 @@ export function decodes(bytes: Uint8Array): boolean {
 }
 
 /** Decode PNG, JPEG, GIF (first frame), WebP, BMP or TIFF bytes to RGBA, identically on every runtime. */
-export function decode(bytes: Uint8Array): { rgba: Uint8ClampedArray; width: number; height: number } {
+export async function decode(bytes: Uint8Array): Promise<{ rgba: Uint8ClampedArray; width: number; height: number }> {
   if (!decodes(bytes)) {
     throw new DithError("INVALID_ARGUMENT", "invalid argument 'input': the bytes are not a PNG, JPEG, GIF, WebP, BMP or TIFF image", "Pass PNG, JPEG, GIF, WebP, BMP or TIFF bytes, or decode the image yourself and pass RGBA pixels.", [...DECODERS]);
   }
-  const img = decodeImage(bytes);
+  const img = await decodeImage(bytes);
   return { rgba: new Uint8ClampedArray(img.data.buffer, img.data.byteOffset, img.data.byteLength), width: img.width, height: img.height };
 }
 

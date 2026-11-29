@@ -81,10 +81,11 @@ export async function dither(input: Input, options: DitherOptions | Preset = {})
 export async function generate(kind: Generator, options: GenerateOptions = {}): Promise<DitherResult> {
   if (!GENERATORS.includes(kind)) throw invalid("pattern", "unknown generator '" + String(kind) + "'", GENERATORS);
   const { recipe, source } = call(() => buildGenerate(kind, options ?? {}));
-  return new DitherResult(
-    call(() => engine.generate(source, recipe)),
-    recipe,
-  );
+  try {
+    return new DitherResult(await engine.generate(source, recipe), recipe);
+  } catch (err) {
+    throw apiError(toDithError(err));
+  }
 }
 
 /**

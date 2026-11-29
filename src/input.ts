@@ -81,7 +81,7 @@ function platformDecodes(): boolean {
 async function decode(bytes: Uint8Array): Promise<RgbaPixels> {
   if (!bytes.length) throw invalid("input", "the input is empty (0 bytes)", undefined, "Check the file, request or buffer actually contains an image: a failed download or a read before the data arrived gives zero bytes.");
   if (engine.decodes(bytes) || !platformDecodes()) {
-    const img = engine.decode(bytes);
+    const img = await engine.decode(bytes);
     return { data: img.rgba, width: img.width, height: img.height };
   }
   let bitmap: ImageBitmap;
