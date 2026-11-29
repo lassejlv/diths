@@ -1,59 +1,40 @@
 /**
  * Encoder and decoder dispatch (output.rs encode_image, input.rs decode_image_bytes). Each format
- * lives in its own module; formats still being ported throw notPorted("format:<id>") or
- * notPorted("input:<id>").
+ * lives in its own module. PNG, the common case, is in the main chunk; every other encoder and
+ * decoder, and the PNG optimizer, is a separate chunk loaded the first time it is needed.
  */
 
 import { notPorted } from "../errors.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
-import { encodeBmp } from "./bmp.ts";
-import { neuquantQuantizer } from "./neuquant.ts";
-import { decodeGif, encodeGifFallback, encodeGifStill } from "./gif.ts";
-import { encodeJpeg } from "./jpeg.ts";
-import { renderKitty } from "./kitty.ts";
-import { decodePng, encodeOptimizedPng, encodePng, isPng } from "./png.ts";
-import { renderSvg } from "./svg.ts";
-import { renderAscii, renderBraille } from "./text.ts";
-import { encodeTiff } from "./tiff.ts";
-import { encodeWebp } from "./webp.ts";
+import { decodePng, encodePng, isPng } from "./png.ts";
 
 const utf8 = new TextEncoder();
 
-/** Output formats, as the CLI's --format slugs. */
-export type OutputFormatId = "png" | "webp" | "jpeg" | "gif" | "bmp" | "tiff" | "svg" | "kitty" | "braille" | "ascii";
+/** Output formats of `encode()`. */
+export type OutputFormatId = "png" | "webp" | "jpeg" | "gif" | "bmp" | "tiff" | "svg";
 
 /** Export options as a recipe holds them. */
 type ExportOptions = ResolvedRecipe["export"];
 
-/** Options that come from the environment in the CLI rather than from the recipe. */
-interface EncodeEnvironment {
-  /** Wrap Kitty graphics escapes in tmux DCS passthrough (the CLI sets this inside tmux). */
-  tmuxPassthrough?: boolean;
-}
-
 /** output.rs encode_image: the bytes dith writes for img in format. */
-export function encodeImage(img: Image, format: OutputFormatId, options: ExportOptions, env: EncodeEnvironment = {}): Uint8Array {
+export async function encodeImage(img: Image, format: OutputFormatId, options: ExportOptions): Promise<Uint8Array> {
   switch (format) {
     case "png":
-      return options.optimize ? encodeOptimizedPng(img) : encodePng(img);
+      return options.optimize ? (await import("./png-optimize.ts")).encodeOptimizedPng(img) : encodePng(img);
     case "bmp":
-      return encodeBmp(img);
+      return (await import("./bmp.ts")).encodeBmp(img);
     case "jpeg":
-      return encodeJpeg(img, options.optimize);
-    case "gif":
+      return (await import("./jpeg.ts")).encodeJpeg(img, options.optimize);
+    case "gif": {
+      const [{ encodeGifStill, encodeGifFallback }, { neuquantQuantizer }] = await Promise.all([import("./gif.ts"), import("./neuquant.ts")]);
       return encodeGifStill(img) ?? encodeGifFallback(img, neuquantQuantizer);
+    }
     case "webp":
-      return encodeWebp(img);
+      return (await import("./webp.ts")).encodeWebp(img);
     case "tiff":
-      return encodeTiff(img);
+      return (await import("./tiff.ts")).encodeTiff(img);
     case "svg":
-      return utf8.encode(renderSvg(img, options.svg_shape, options.svg_skip_bg));
-    case "kitty":
-      return utf8.encode(renderKitty(img, { cols: options.view_cols ?? options.text_width, rows: options.view_rows, tmuxPassthrough: env.tmuxPassthrough ?? false }));
-    case "braille":
-      return utf8.encode(renderBraille(img, options.text_width));
-    case "ascii":
-      return utf8.encode(renderAscii(img, options.text_width));
+      return utf8.encode((await import("./svg.ts")).renderSvg(img, options.svg_shape, options.svg_skip_bg));
     default:
       return notPorted("format:" + format);
   }
@@ -76,8 +57,8 @@ export function sniffImageFormat(bytes: Uint8Array): ImageFormatId | null {
 
 /**
  * input.rs decode_image_bytes for raster formats: the first frame as RGBA8, as image::load_from_memory
- * decodes it. PNG and GIF share their modules with the encoders; the other decoders are separate
- * chunks, loaded the first time an image of that format comes in.
+ * decodes it. PNG is in the main chunk; the other decoders load the first time an image of that
+ * format comes in.
  */
 export async function decodeImage(bytes: Uint8Array): Promise<Image> {
   const format = sniffImageFormat(bytes);
@@ -87,7 +68,7 @@ export async function decodeImage(bytes: Uint8Array): Promise<Image> {
     case "jpeg":
       return (await import("./jpeg-decode.ts")).decodeJpeg(bytes);
     case "gif":
-      return decodeGif(bytes);
+      return (await import("./gif.ts")).decodeGif(bytes);
     case "webp":
       return (await import("./webp-decode.ts")).decodeWebp(bytes);
     case "bmp":

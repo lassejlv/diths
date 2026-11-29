@@ -6,8 +6,10 @@
  * the bytes can differ because v0.8.1 also ranked candidates with miniz_oxide.
  */
 
+import type { Image } from "../types.ts";
 import { entropyQ8 } from "./huffman.ts";
 import { EFFORT_HIGH, EFFORT_TRIAL, zlibCompress } from "./deflate.ts";
+import { bitDepth, chunk, concatBytes, filterBpp, pngHeader, pngLayout, pngScanlines } from "./png.ts";
 import { zopfliZlib } from "./zopfli.ts";
 
 /** Filtered candidates of each ranking compressed at high effort. */
@@ -184,7 +186,7 @@ interface Recompressed {
  * trial total is smallest; for every stream compress the best strategies at high effort; return
  * the smallest result.
  */
-export function recompressMax(streams: ImageStream[], palette: Uint32Array | null, depth: number, bpp: number): Recompressed {
+function recompressMax(streams: ImageStream[], palette: Uint32Array | null, depth: number, bpp: number): Recompressed {
   if (!palette) return { palette: null, zlib: bestStreams(streams, bpp).zlib };
   const counts = new Float64Array(palette.length);
   const unpacked = streams.map((s) => unpack(s.raw, s.width, depth));
@@ -208,4 +210,24 @@ export function recompressMax(streams: ImageStream[], palette: Uint32Array | nul
     if (!best || result.size < best.size) best = { palette: candidates[i].palette, zlib: result.zlib, size: result.size };
   }
   return { palette: best!.palette, zlib: best!.zlib };
+}
+
+/**
+ * output.rs encode_optimized_png_bytes (--optimize): the same layout, with the palette order and
+ * filter strategy searched and the image data compressed at high effort. Decodes to the same
+ * pixels as dith v0.8.1's file.
+ */
+export function encodeOptimizedPng(img: Image): Uint8Array {
+  const layout = pngLayout([img]);
+  const lines = pngScanlines(img, layout);
+  const stride = img.height ? lines.length / img.height : 0;
+  const rowLen = Math.max(stride - 1, 0);
+  const raw = new Uint8Array(rowLen * img.height);
+  for (let y = 0; y < img.height; y++) raw.set(lines.subarray(y * stride + 1, (y + 1) * stride), y * rowLen);
+  const indexed = layout.kind === "indexed";
+  const result = recompressMax([{ raw, rowLen, width: img.width }], indexed ? layout.palette : null, bitDepth(layout), indexed ? 1 : filterBpp(layout));
+  const parts = pngHeader(img.width, img.height, result.palette ? { kind: "indexed", palette: result.palette } : layout);
+  chunk(parts, "IDAT", result.zlib[0]);
+  chunk(parts, "IEND", new Uint8Array(0));
+  return concatBytes(parts);
 }

@@ -140,12 +140,3 @@ export interface GeneratorInfo {
   motion: string;
 }
 
-/** What the engine can do. */
-export interface DithInfo {
-  /** The package version. */
-  version: string;
-  /** Formats `result.encode()` writes: png, svg, gif, webp, jpeg, bmp and tiff. */
-  formats: string[];
-  /** Encoded formats `dither()` decodes itself, identically on every runtime: png, jpeg, gif, webp, bmp and tiff. */
-  decoders: string[];
-}

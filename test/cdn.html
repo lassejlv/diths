@@ -3,16 +3,15 @@
 <title>dith without a bundler</title>
 <script type="module">
   // Plain ES modules straight from dist/, as a CDN serves them: no bundler, no import map.
-  import { connectWorker, dither, generate, init } from "../dist/index.js";
+  import { connectWorker, dither, generate, version } from "../dist/index.js";
 
   const hex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
   try {
     const { inputs, cases } = await (await fetch("./fixtures/fixtures.json")).json();
-    const info = await init();
     const results = [];
     for (const c of cases) {
       const out = c.generate ? await generate(c.generate, c.options) : await dither(`data:application/octet-stream;base64,${inputs[c.input]}`, c.options);
-      const bytes = c.format === "svg" ? new TextEncoder().encode(out.toSVG()) : c.format === "gif" ? out.toGIF() : out.toPNG();
+      const bytes = c.format === "svg" ? new TextEncoder().encode(await out.toSVG()) : c.format === "gif" ? await out.toGIF() : await out.toPNG();
       results.push({ id: c.id, ok: (await hex(bytes)) === c.sha256 });
     }
 
@@ -20,21 +19,21 @@
     const worker = connectWorker(new Worker(new URL("./dith.worker.js", import.meta.url), { type: "module" }));
     for (const c of cases) {
       const out = c.generate ? await worker.generate(c.generate, c.options) : await worker.dither(`data:application/octet-stream;base64,${inputs[c.input]}`, c.options);
-      const bytes = c.format === "svg" ? new TextEncoder().encode(out.toSVG()) : c.format === "gif" ? out.toGIF() : out.toPNG();
+      const bytes = c.format === "svg" ? new TextEncoder().encode(await out.toSVG()) : c.format === "gif" ? await out.toGIF() : await out.toPNG();
       results.push({ id: `worker ${c.id}`, ok: (await hex(bytes)) === c.sha256 });
     }
     // A canvas is read on the page, then dithered in the worker, as dither() would.
     const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 48 });
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#3a6"; ctx.fillRect(0, 0, 64, 48); ctx.fillStyle = "#fd2"; ctx.fillRect(10, 8, 30, 20);
-    results.push({ id: "worker canvas input", ok: (await hex((await worker.dither(canvas, "pico8")).toPNG())) === (await hex((await dither(canvas, "pico8")).toPNG())) });
+    results.push({ id: "worker canvas input", ok: (await hex(await (await worker.dither(canvas, "pico8")).toPNG())) === (await hex(await (await dither(canvas, "pico8")).toPNG())) });
     // Errors come back as DithError with their code.
     const err = await worker.dither(new Uint8Array(4), "manga").catch((e) => e);
     results.push({ id: "worker error", ok: err?.name === "DithError" && err.code === "INVALID_ARGUMENT" });
     worker.terminate();
     const after = await worker.generate("sphere").catch((e) => e);
     results.push({ id: "worker terminated", ok: after?.code === "RUNTIME_ERROR" });
-    window.__dith = { info, results };
+    window.__dith = { version, results };
   } catch (err) {
     window.__dith = { error: String(err?.stack ?? err) };
   }

@@ -24,7 +24,7 @@ In a browser, through a bundler or a CDN:
 import { dither } from "diths";
 
 const out = await dither(document.querySelector("img"), "manga");
-document.body.append(Object.assign(new Image(), { src: out.toDataURL() }));
+document.body.append(Object.assign(new Image(), { src: await out.toDataURL() }));
 ```
 
 On a server:
@@ -34,7 +34,7 @@ import { dither } from "diths";
 import { writeFile } from "node:fs/promises";
 
 const out = await dither("photo.jpg", { preset: "risograph", maxDim: 960 });
-await writeFile("out.png", out.toPNG());
+await writeFile("out.png", await out.toPNG());
 ```
 
 The same input and options give the same pixels and the same file bytes everywhere. Save `out.recipe` as JSON and pass it back as `{ recipe }` to get the exact look again.
@@ -68,6 +68,7 @@ const out = await worker.dither(document.querySelector("img"), "manga");
 | `generate(kind, options?)` | `Promise<DitherResult>`: a procedural image (`sphere`, `mesh`, `noise`, ...), dithered. |
 | `recipe(options?)` | `Promise<Recipe>`: the complete recipe the options resolve to. |
 | `presets()`, `palettes()`, `algorithms()`, `generators()` | The built-in catalogs. |
+| `version` | The package version. |
 | `connectWorker(worker)`, `serveWorker()` | Run `dither` and `generate` in a Web Worker. See [Off the main thread](#off-the-main-thread). |
 
 ### Inputs
@@ -86,9 +87,9 @@ const out = await worker.dither(document.querySelector("img"), "manga");
 | `palette`, `histogram` | Hex colors, and how many pixels use each. |
 | `source`, `working` | The input size, and the size the dither ran at (smaller with `pixelSize`). |
 | `recipe` | The complete recipe used. |
-| `toPNG()`, `toGIF()`, `toSVG(options?)` | File bytes, or an SVG string. `toSVG({ svgShape: "circle" })` gives halftone dots. |
-| `encode(format)` | Bytes as `"png"`, `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"` or `"tiff"`. |
-| `toBlob(format?)`, `toDataURL(format?)` | For downloads, uploads and `<img src>`. PNG by default. |
+| `toPNG()`, `toGIF()`, `toSVG(options?)` | Async. File bytes, or an SVG string. `toSVG({ svgShape: "circle" })` gives halftone dots. |
+| `encode(format)` | Async. Bytes as `"png"`, `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"` or `"tiff"`. |
+| `toBlob(format?)`, `toDataURL(format?)` | Async. For downloads, uploads and `<img src>`. PNG by default. |
 | `toImageData()` | `ImageData` where the runtime has it, else `{ data, width, height }`. |
 | `drawTo(canvas, { scale?, x?, y? })` | Paints into a canvas or 2D context, crisp at whole-number scales. |
 
@@ -194,7 +195,7 @@ Options are camelCase: `pixelSize: 3`, `serpentine: false`, `colors: ["#111", "#
 
 diths is plain ES modules, so bundlers, a `<script type="module">`, Node ≥ 20.16, Bun, Deno and Cloudflare Workers need no setup. CI checks every one of them against the same output hashes.
 
-PNG, JPEG, GIF, WebP, BMP and TIFF are decoded by diths itself, so an image decodes to the same pixels everywhere. The JPEG, WebP, BMP and TIFF decoders and the generators load the first time they are needed. Browsers also decode formats diths doesn't (SVG, AVIF). Elsewhere those fail with `INVALID_ARGUMENT`, so decode them yourself and pass pixels.
+PNG, JPEG, GIF, WebP, BMP and TIFF are decoded by diths itself, so an image decodes to the same pixels everywhere. PNG is in the main module; the other decoders and encoders, the PNG optimizer and the generators load the first time they are needed. Browsers also decode formats diths doesn't (SVG, AVIF). Elsewhere those fail with `INVALID_ARGUMENT`, so decode them yourself and pass pixels.
 
 ## Develop
 
@@ -206,6 +207,12 @@ bun run test && bun run test:bun && bun run test:deno && bun run test:workers &&
 ```
 
 The tests compare each runtime's output with frozen SHA-256 hashes in `test/fixtures/fixtures.json`, so a pass means byte-identical output across runtimes. [src/core/README.md](src/core/README.md) covers where the engine came from, and [RELEASING.md](RELEASING.md) covers releases.
+
+## Upgrading from 1.x
+
+- The encoders are async: `await out.toPNG()`, and the same for `toGIF`, `toSVG`, `encode`, `toBlob` and `toDataURL`. They load on first use, which keeps the main module small.
+- `init()` is gone. Nothing needs loading; use `version` for the package version.
+- `generate()` no longer accepts both `width` and `canvasWidth` (or `height` and `canvasHeight`); pass one.
 
 ## License
 

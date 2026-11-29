@@ -36,7 +36,7 @@ try {
     failed++;
     console.log(`FAIL expected no .wasm, loaded ${wasm.join(", ")}`);
   }
-  console.log(`no-bundler page: ${result.results.length - failed} passed, ${failed} failed (decoders: ${result.info.decoders.join(", ")})`);
+  console.log(`no-bundler page: ${result.results.length - failed} passed, ${failed} failed (diths ${result.version})`);
 } finally {
   await browser.close();
   server.close();

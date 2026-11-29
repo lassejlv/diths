@@ -63,43 +63,43 @@ export class DitherResult implements RgbaPixels {
     drawTo(target, this, options);
   }
 
-  /** Encode as file bytes, identical on every runtime. */
-  encode(format: Format, options: SvgOptions = {}): Uint8Array {
+  /** Encode as file bytes, identical on every runtime. Encoders other than PNG load on first use. */
+  async encode(format: Format, options: SvgOptions = {}): Promise<Uint8Array> {
     const exp = {
       ...this.recipe.export,
       ...(options.svgShape !== undefined && { svg_shape: options.svgShape }),
       ...(options.svgSkipBg !== undefined && { svg_skip_bg: options.svgSkipBg }),
     };
     try {
-      return engine.encode(this.data, this.width, this.height, format, exp);
+      return await engine.encode(this.data, this.width, this.height, format, exp);
     } catch (err) {
       throw toDithError(err);
     }
   }
 
   /** PNG bytes (indexed when the palette allows), identical on every runtime. */
-  toPNG(): Uint8Array {
+  toPNG(): Promise<Uint8Array> {
     return this.encode("png");
   }
 
   /** GIF bytes, identical on every runtime (quantized to 256 colors when the image has more). */
-  toGIF(): Uint8Array {
+  toGIF(): Promise<Uint8Array> {
     return this.encode("gif");
   }
 
   /** An SVG document of run-length merged rects, circles or dots. */
-  toSVG(options?: SvgOptions): string {
-    return new TextDecoder().decode(this.encode("svg", options));
+  async toSVG(options?: SvgOptions): Promise<string> {
+    return new TextDecoder().decode(await this.encode("svg", options));
   }
 
   /** A `Blob` of the encoded image, for downloads, uploads and object URLs. */
-  toBlob(format: Format = "png"): Blob {
-    return new Blob([this.encode(format) as Uint8Array<ArrayBuffer>], { type: MIME[format] });
+  async toBlob(format: Format = "png"): Promise<Blob> {
+    return new Blob([(await this.encode(format)) as Uint8Array<ArrayBuffer>], { type: MIME[format] });
   }
 
   /** A `data:` URL of the encoded image, for `<img src>` and CSS. */
-  toDataURL(format: Format = "png"): string {
-    const bytes = this.encode(format);
+  async toDataURL(format: Format = "png"): Promise<string> {
+    const bytes = await this.encode(format);
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return `data:${MIME[format]};base64,${btoa(binary)}`;

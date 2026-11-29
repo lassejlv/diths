@@ -29,7 +29,7 @@ ESM only. In a browser without a bundler: `import { dither } from "./node_module
 | `connectWorker(worker)` | `DithWorker`: `{ dither, generate, terminate }`, the same calls run in a Web Worker whose file calls `serveWorker()`. |
 | `serveWorker()` | Call once in a worker file; answers `connectWorker()` calls. |
 
-`init()` still exists for code written against diths 0.8. It is not needed: nothing has to be loaded, and it ignores its options.
+`version` is the package version, as a string.
 
 ## Inputs
 
@@ -151,12 +151,12 @@ These set the defaults of `toSVG()` and `toPNG()` for that result. `toSVG({ svgS
 | `source` | `{ width, height }` of the input. |
 | `working` | `{ width, height }` the dither ran at (smaller than the output with `pixelSize`). |
 | `recipe` | The complete recipe used. `dither(input, { recipe })` with it gives the same pixels. |
-| `toPNG()` | `Uint8Array` PNG, indexed when the palette allows. |
-| `toGIF()` | `Uint8Array` GIF, single frame, quantized to 256 colors when needed. |
-| `toSVG(options?)` | SVG string; `options` is `{ svgShape?, svgSkipBg? }`. |
-| `encode(format, options?)` | `Uint8Array` in `"png"`, `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"`, or `"tiff"`. WebP is lossless. JPEG drops alpha. |
-| `toBlob(format?)` | `Blob` with the right MIME type; default `"png"`. |
-| `toDataURL(format?)` | `data:` URL for `<img src>` and CSS; default `"png"`. |
+| `toPNG()` | Async. `Uint8Array` PNG, indexed when the palette allows. |
+| `toGIF()` | Async. `Uint8Array` GIF, single frame, quantized to 256 colors when needed. |
+| `toSVG(options?)` | Async. SVG string; `options` is `{ svgShape?, svgSkipBg? }`. |
+| `encode(format, options?)` | Async. `Uint8Array` in `"png"`, `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"`, or `"tiff"`. WebP is lossless. JPEG drops alpha. |
+| `toBlob(format?)` | Async. `Blob` with the right MIME type; default `"png"`. |
+| `toDataURL(format?)` | Async. `data:` URL for `<img src>` and CSS; default `"png"`. |
 | `toImageData()` | `ImageData` where the runtime has it (browsers, Deno), else `{ data, width, height }`. |
 | `drawTo(target, { scale?, x?, y? })` | Paints into a `<canvas>` (resized to fit), an `OffscreenCanvas`, or a 2D context (at `x`, `y`), crisp at a whole-number `scale`. |
 

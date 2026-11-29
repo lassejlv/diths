@@ -4,7 +4,7 @@
  * ```ts
  * import { dither } from "diths";
  * const out = await dither(imageOrBytesOrUrl, { preset: "manga" });
- * out.toPNG(); // the same bytes on every runtime
+ * await out.toPNG(); // the same bytes on every runtime
  * ```
  *
  * @module
@@ -16,11 +16,13 @@ import { GENERATORS, type DitherOptions, type GenerateOptions, type Generator, t
 import { toPixels } from "./input.ts";
 import { apiError, buildGenerate, buildRecipe, checkDitherOptions } from "./options.ts";
 import { DitherResult } from "./result.ts";
-import type { AlgorithmInfo, DithInfo, GeneratorInfo, Input, PaletteInfo, PresetInfo, Recipe } from "./types.ts";
+import type { AlgorithmInfo, GeneratorInfo, Input, PaletteInfo, PresetInfo, Recipe } from "./types.ts";
 
 export { DithError, type DithErrorCode } from "./errors.ts";
 export { DitherResult, type Format, type SvgOptions } from "./result.ts";
 export { connectWorker, serveWorker, type DithWorker } from "./worker.ts";
+/** The diths version, as in package.json. */
+export { VERSION as version } from "./version.ts";
 export type { DrawOptions, DrawTarget } from "./core/render/canvas.ts";
 export type {
   Algorithm,
@@ -117,14 +119,4 @@ export async function algorithms(): Promise<AlgorithmInfo[]> {
 /** Procedural generators for `generate()`. */
 export async function generators(): Promise<GeneratorInfo[]> {
   return engine.generators() as GeneratorInfo[];
-}
-
-/**
- * What the engine can do: `{ version, formats, decoders }`. Nothing needs loading any more; this is
- * kept so code written for diths 0.8 (`await init()`, `init({ decoders: true })`) keeps working, and
- * its options are ignored.
- * @deprecated Not needed: diths is pure TypeScript and ready on import.
- */
-export async function init(_options?: unknown): Promise<DithInfo> {
-  return engine.info();
 }

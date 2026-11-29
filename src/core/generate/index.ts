@@ -15,7 +15,7 @@ import { SplitMix64 } from "../math/splitmix.ts";
 import type { Image, Rgb } from "../types.ts";
 
 /** Pattern ids in Rust's Pattern::ALL order (serde kebab-case). */
-export const PATTERNS = ["linear-gradient", "radial-gradient", "mesh", "sphere", "waves", "noise", "rings", "plasma", "checkerboard", "inflate"] as const;
+const PATTERNS = ["linear-gradient", "radial-gradient", "mesh", "sphere", "waves", "noise", "rings", "plasma", "checkerboard", "inflate"] as const;
 
 export type Pattern = (typeof PATTERNS)[number];
 

@@ -15,6 +15,6 @@ const images = {
 };
 
 for (const [name, pending] of Object.entries(images)) {
-  writeFileSync(resolve(dir, `${name}.png`), (await pending).toPNG());
+  writeFileSync(resolve(dir, `${name}.png`), await (await pending).toPNG());
   console.log(`docs/${name}.png`);
 }

@@ -1,12 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { algorithms, DithError, DitherResult, dither, generate, generators, init, palettes, presets, recipe } from "../dist/index.js";
+import { algorithms, DithError, DitherResult, dither, generate, generators, palettes, presets, recipe, version } from "../dist/index.js";
 import { input, sha256 } from "./fixtures.ts";
 
-const info = await init();
 const browser = typeof document !== "undefined";
 const png = input("png");
-const expected = await sha256((await dither(png, "gameboy")).toPNG());
-const hash = async (out: DitherResult) => sha256(out.toPNG());
+const expected = await sha256(await (await dither(png, "gameboy")).toPNG());
+const hash = async (out: DitherResult) => sha256(await out.toPNG());
 
 describe("inputs", () => {
   test("Uint8Array of PNG bytes", async () => {
@@ -75,7 +74,7 @@ describe("inputs", () => {
     }
     const out = await dither(png, "pico8");
     for (const format of ["bmp", "tiff"] as const) {
-      expect((await dither(out.encode(format))).source).toEqual({ width: out.width, height: out.height });
+      expect((await dither(await out.encode(format))).source).toEqual({ width: out.width, height: out.height });
     }
   });
 });
@@ -101,23 +100,23 @@ describe("outputs", () => {
   });
   test("toPNG, toGIF, toSVG, encode", async () => {
     const out = await dither(png, { preset: "pico8", maxDim: 64 });
-    expect([...out.toPNG().subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
-    expect(new TextDecoder().decode(out.toGIF().subarray(0, 6))).toBe("GIF89a");
-    expect(out.toSVG()).toMatch(/^<svg /);
-    expect(out.toSVG({ svgShape: "circle" })).toMatch(/a\.48\.48 /);
-    expect(out.toSVG({ svgShape: "circle" })).not.toBe(out.toSVG());
-    expect(out.encode("png")).toEqual(out.toPNG());
-    expect(info.formats).toEqual(expect.arrayContaining(["png", "svg", "gif"]));
+    expect([...(await out.toPNG()).subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
+    expect(new TextDecoder().decode((await out.toGIF()).subarray(0, 6))).toBe("GIF89a");
+    expect(await out.toSVG()).toMatch(/^<svg /);
+    expect(await out.toSVG({ svgShape: "circle" })).toMatch(/a\.48\.48 /);
+    expect(await out.toSVG({ svgShape: "circle" })).not.toBe(await out.toSVG());
+    expect(await out.encode("png")).toEqual(await out.toPNG());
+    for (const format of ["webp", "jpeg", "bmp", "tiff"] as const) expect((await out.encode(format)).length).toBeGreaterThan(0);
   });
   test("toBlob and toDataURL", async () => {
     const out = await dither(png, { preset: "pico8", maxDim: 64 });
-    const blob = out.toBlob();
+    const blob = await out.toBlob();
     expect(blob.type).toBe("image/png");
-    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(out.toPNG());
-    expect(out.toBlob("svg").type).toBe("image/svg+xml");
-    const url = out.toDataURL("gif");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(await out.toPNG());
+    expect((await out.toBlob("svg")).type).toBe("image/svg+xml");
+    const url = await out.toDataURL("gif");
     expect(url.startsWith("data:image/gif;base64,")).toBe(true);
-    expect(Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0))).toEqual(out.toGIF());
+    expect(Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0))).toEqual(await out.toGIF());
   });
 });
 
@@ -245,9 +244,7 @@ describe("errors", () => {
     expect(err.code).toBe("INVALID_ARGUMENT");
     expect(err.suggestion).not.toBe("");
   });
-  test("init() is a harmless leftover", async () => {
-    expect(await init({ decoders: true })).toEqual(info);
-    expect(info.decoders).toEqual(["png", "jpeg", "gif", "webp", "bmp", "tiff"]);
-    expect(info.formats).toEqual(["png", "svg", "gif", "webp", "jpeg", "bmp", "tiff"]);
+  test("version is the package version", async () => {
+    expect(version).toMatch(/^\d+\.\d+\.\d+/);
   });
 });

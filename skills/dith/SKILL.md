@@ -21,7 +21,7 @@ npm install diths     # or: bun add diths, deno add npm:diths
 import { dither, generate, recipe, presets, palettes, algorithms, generators, DithError } from "diths";
 ```
 
-Nothing needs loading or configuring. It runs as is in bundlers (Vite and others), a plain `<script type="module">`, Node 20.16 or newer, Bun, Deno (with read permission for local files), and Cloudflare Workers. All functions are async; the result and its encoders are synchronous.
+Nothing needs loading or configuring. It runs as is in bundlers (Vite and others), a plain `<script type="module">`, Node 20.16 or newer, Bun, Deno (with read permission for local files), and Cloudflare Workers. All functions are async, and so are the encoders (`await out.toPNG()`); the result's fields, `toImageData()` and `drawTo()` are synchronous.
 
 Do not rely on memorized catalogs when the exact set matters. Ask the library: `await presets()`, `await algorithms()`, `await palettes()`, `await generators()`. The TypeScript types `Preset`, `Algorithm`, `Palette`, and `Generator` are the same lists as string unions, so the editor autocompletes them.
 
@@ -32,7 +32,7 @@ Do not rely on memorized catalogs when the exact set matters. Ask the library: `
 3. **Render.**
    ```ts
    const out = await dither(bytes, { preset: "risograph", maxDim: 1200 });
-   await writeFile("out.png", out.toPNG());
+   await writeFile("out.png", await out.toPNG());
    ```
    A bare preset name works too: `await dither(bytes, "mac-classic")`.
 4. **Verify before reporting success.** See [Verify the result](#verify-the-result).
@@ -84,11 +84,11 @@ Encoding is a method on the result, not an option of `dither()`.
 
 | Call | Gives |
 | --- | --- |
-| `out.toPNG()` | `Uint8Array`. The default and almost always the right choice: lossless, pixel-exact, indexed at the smallest bit depth the palette allows. |
-| `out.toGIF()` | `Uint8Array`, a single frame, quantized to 256 colors when the image has more. |
-| `out.toSVG(options?)` | A string of vector shapes. `svgShape` is `"rect"` (run-length merged rectangles, smallest), `"circle"` (halftone dots), or `"dot"` (inset dots). `svgSkipBg: true` drops the dominant background color for overlays. |
-| `out.encode(format)` | Bytes in `"png"`, `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"`, or `"tiff"`. |
-| `out.toBlob(format?)`, `out.toDataURL(format?)` | For downloads, uploads, and `<img src>`. Default `"png"`. |
+| `await out.toPNG()` | `Uint8Array`. The default and almost always the right choice: lossless, pixel-exact, indexed at the smallest bit depth the palette allows. |
+| `await out.toGIF()` | `Uint8Array`, a single frame, quantized to 256 colors when the image has more. |
+| `await out.toSVG(options?)` | A string of vector shapes. `svgShape` is `"rect"` (run-length merged rectangles, smallest), `"circle"` (halftone dots), or `"dot"` (inset dots). `svgSkipBg: true` drops the dominant background color for overlays. |
+| `await out.encode(format)` | Bytes in `"png"`, `"gif"`, `"svg"`, `"webp"`, `"jpeg"`, `"bmp"`, or `"tiff"`. |
+| `await out.toBlob(format?)`, `await out.toDataURL(format?)` | For downloads, uploads, and `<img src>`. Default `"png"`. |
 | `out.toImageData()` | `ImageData` where the runtime has it, else `{ data, width, height }`. |
 | `out.drawTo(canvas, { scale?, x?, y? })` | Paints pixels into a `<canvas>`, `OffscreenCanvas`, or 2D context with no encoding round trip. |
 
@@ -110,7 +110,7 @@ Read the result rather than assuming success:
 
 - `out.width` and `out.height` match the intent. `out.source` is the input size, `out.working` the size the dither ran at (smaller than the output when `pixelSize` is above 1).
 - `out.palette` holds the palette as hex colors, and `out.histogram` is `{ hex, pixels, percent }[]` with `percent` from 0 to 100. If one color covers more than about 95% of pixels, the image is nearly blank: adjust `bias`, `gamma`, or `contrast`, or try `invert: true`.
-- The encoded bytes are non-empty: `out.toPNG().length > 0`.
+- The encoded bytes are non-empty: `(await out.toPNG()).length > 0`.
 
 ```ts
 const out = await dither(bytes, { preset: "mac-classic", maxDim: 800 });

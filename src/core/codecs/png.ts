@@ -11,8 +11,7 @@
 import { DithError } from "../errors.ts";
 import type { Image } from "../types.ts";
 import { crc32 } from "./crc32.ts";
-import { EFFORT_DEFAULT, EFFORT_TRIAL, zlibCompress, type Effort } from "./deflate.ts";
-import { recompressMax } from "./png-optimize.ts";
+import { EFFORT_DEFAULT, zlibCompress, type Effort } from "./deflate.ts";
 import { zlibDecompress } from "./zlib.ts";
 
 /** image's default Limits::max_alloc. */
@@ -215,7 +214,7 @@ export function pngLayout(images: readonly Image[]): PngLayout {
   return opaque ? { kind: "rgb" } : { kind: "rgba" };
 }
 
-function bitDepth(layout: PngLayout): number {
+export function bitDepth(layout: PngLayout): number {
   if (layout.kind !== "indexed") return 8;
   const n = layout.palette.length;
   return n <= 2 ? 1 : n <= 4 ? 2 : n <= 16 ? 4 : 8;
@@ -232,12 +231,12 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return c;
 }
 
-function chunk(out: Uint8Array[], type: string, data: Uint8Array): void {
+export function chunk(out: Uint8Array[], type: string, data: Uint8Array): void {
   out.push(pngChunk(type, data));
 }
 
 /** PNG scanlines with a filter-type 0 byte before each row. */
-function pngScanlines(img: Image, layout: PngLayout): Uint8Array {
+export function pngScanlines(img: Image, layout: PngLayout): Uint8Array {
   const { width, height, data } = img;
   if (layout.kind === "indexed") {
     const depth = bitDepth(layout);
@@ -278,7 +277,7 @@ function pngScanlines(img: Image, layout: PngLayout): Uint8Array {
 }
 
 /** Signature, IHDR, and PLTE/tRNS for indexed layouts. */
-function pngHeader(width: number, height: number, layout: PngLayout): Uint8Array[] {
+export function pngHeader(width: number, height: number, layout: PngLayout): Uint8Array[] {
   const parts: Uint8Array[] = [PNG_SIGNATURE];
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
@@ -306,7 +305,7 @@ function pngHeader(width: number, height: number, layout: PngLayout): Uint8Array
 }
 
 /** Concatenate byte arrays. */
-function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
+export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
   let n = 0;
   for (const p of parts) n += p.length;
   const out = new Uint8Array(n);
@@ -374,7 +373,7 @@ function adaptiveFilter(scanlines: Uint8Array, stride: number, bpp: number): voi
 }
 
 /** Bytes per complete pixel for the png crate's filters. */
-function filterBpp(layout: PngLayout): number {
+export function filterBpp(layout: PngLayout): number {
   return layout.kind === "rgba" ? 4 : layout.kind === "rgb" ? 3 : 1;
 }
 
@@ -395,27 +394,4 @@ export function encodePng(img: Image, effort: Effort = EFFORT_DEFAULT): Uint8Arr
   return concatBytes(parts);
 }
 
-/** output.rs encode_fast_png_bytes: the same layout with cheap DEFLATE settings, for terminal previews. */
-export function encodeFastPng(img: Image): Uint8Array {
-  return encodePng(img, EFFORT_TRIAL);
-}
 
-/**
- * output.rs encode_optimized_png_bytes (--optimize): the same layout, with the palette order and
- * filter strategy searched and the image data compressed at high effort. Decodes to the same
- * pixels as dith v0.8.1's file.
- */
-export function encodeOptimizedPng(img: Image): Uint8Array {
-  const layout = pngLayout([img]);
-  const lines = pngScanlines(img, layout);
-  const stride = img.height ? lines.length / img.height : 0;
-  const rowLen = Math.max(stride - 1, 0);
-  const raw = new Uint8Array(rowLen * img.height);
-  for (let y = 0; y < img.height; y++) raw.set(lines.subarray(y * stride + 1, (y + 1) * stride), y * rowLen);
-  const indexed = layout.kind === "indexed";
-  const result = recompressMax([{ raw, rowLen, width: img.width }], indexed ? layout.palette : null, bitDepth(layout), indexed ? 1 : filterBpp(layout));
-  const parts = pngHeader(img.width, img.height, result.palette ? { kind: "indexed", palette: result.palette } : layout);
-  chunk(parts, "IDAT", result.zlib[0]);
-  chunk(parts, "IEND", new Uint8Array(0));
-  return concatBytes(parts);
-}

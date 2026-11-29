@@ -14,9 +14,8 @@ import { DEFAULT_RECIPE } from "./core/catalog.ts";
 import { parseRecipeJson, recipeToPlain, resolveRecipe, stripPhotoPrep } from "./core/recipe.ts";
 import type { Image, ResolvedRecipe } from "./core/types.ts";
 import { DithError, invalid } from "./errors.ts";
-import type { ColorUsage, DithInfo, Recipe, Rgb } from "./types.ts";
+import type { ColorUsage, Recipe, Rgb } from "./types.ts";
 import { GENERATORS as PATTERNS } from "./generated.ts";
-import { VERSION } from "./version.ts";
 
 /** Formats result.encode() writes. */
 const FORMATS: readonly string[] = ["png", "svg", "gif", "webp", "jpeg", "bmp", "tiff"];
@@ -204,7 +203,7 @@ export async function generate(source: GenerateSource, plain: Recipe): Promise<R
 }
 
 /** Encode RGBA pixels as file bytes, the same bytes on every runtime. */
-export function encode(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number, format: string, exportOptions: Recipe["export"] = {}): Uint8Array {
+export async function encode(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number, format: string, exportOptions: Recipe["export"] = {}): Promise<Uint8Array> {
   if (!FORMATS.includes(format)) throw invalid("format", "'" + format + "' is not an output format of diths", FORMATS);
   const options = resolve({ export: exportOptions }).export;
   return encodeImage(asImage(rgba, width, height), format as OutputFormatId, options);
@@ -244,7 +243,3 @@ export function generators(): unknown[] {
   return structuredClone(GENERATORS) as unknown[];
 }
 
-/** What the engine can do. */
-export function info(): DithInfo {
-  return { version: VERSION, formats: [...FORMATS], decoders: [...DECODERS] };
-}

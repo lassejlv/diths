@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The package version is package.json, and src/version.ts (what init() reports)
+// The package version is package.json, and src/version.ts (exported as `version`)
 // follows it. Exits 1 when they differ, or when a tag is given (v0.8.0) that names another version.
 //
 //   node scripts/version.mjs [tag]

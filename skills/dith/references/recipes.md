@@ -19,7 +19,7 @@ const hero = await generate("mesh", {
   stops: ["#0f172a", "#3b82f6", "#f43f5e", "#f8fafc"],
   seed: 7,
 });
-await writeFile("hero.png", hero.toPNG());
+await writeFile("hero.png", await hero.toPNG());
 ```
 
 - Change `seed` for a different mesh layout and `angle` for the light direction.
@@ -36,7 +36,7 @@ const banner = await generate("linear-gradient", {
   angle: 90,
   patternScale: 2,
 });
-await writeFile("banner.png", banner.toPNG());
+await writeFile("banner.png", await banner.toPNG());
 ```
 
 `patternScale: 2` doubles the Bayer cell size so the texture survives retina downscaling and reads as deliberate.
@@ -51,7 +51,7 @@ const avatar = await dither(await readFile("portrait.jpg"), {
   fit: "cover",
   sharpen: 0.5,
 });
-await writeFile("avatar.png", avatar.toPNG());
+await writeFile("avatar.png", await avatar.toPNG());
 ```
 
 `fit: "cover"` center-crops to the exact size. If the face goes too dark, add `gamma: 0.8` or `bias: 0.1`.
@@ -67,7 +67,7 @@ const og = await dither("photo.jpg", {
   colors: ["#0f172a", "#2563eb", "#f5efe6"],
   autoLevels: true,
 });
-await writeFile("og.png", og.toPNG());
+await writeFile("og.png", await og.toPNG());
 ```
 
 A string input is a file path on Node, Bun, and Deno, and a URL to fetch elsewhere.
@@ -79,7 +79,7 @@ const logo = await readFile("logo.png");
 
 // Halftone dots, background removed
 const dots = await dither(logo, { preset: "halftone-zine", maxDim: 160, alphaMode: "preserve" });
-await writeFile("logo.svg", dots.toSVG({ svgShape: "circle", svgSkipBg: true }));
+await writeFile("logo.svg", await dots.toSVG({ svgShape: "circle", svgSkipBg: true }));
 
 // Crisp pixel-art SVG with a 1-bit alpha mask
 const px = await dither(logo, {
@@ -88,7 +88,7 @@ const px = await dither(logo, {
   maxDim: 64,
   alphaMode: "threshold",
 });
-await writeFile("logo-px.svg", px.toSVG({ svgShape: "rect", svgSkipBg: true }));
+await writeFile("logo-px.svg", await px.toSVG({ svgShape: "rect", svgSkipBg: true }));
 ```
 
 - SVG size scales with pixel count, so keep `maxDim` small.
@@ -109,7 +109,7 @@ input.addEventListener("change", async () => {
 ```
 
 - A `File` or `Blob` is decoded by the library, so the pixels match every other runtime. An `<img>` or `<canvas>` is decoded by the browser.
-- For a download link: `a.href = URL.createObjectURL(out.toBlob("png"))`. For an `<img>`: `img.src = out.toDataURL()`.
+- For a download link: `a.href = URL.createObjectURL(await out.toBlob("png"))`. For an `<img>`: `img.src = await out.toDataURL()`.
 - Large images block the main thread while they dither. Run `dither()` in a web worker and post back `out.data`.
 
 ### Cloudflare Worker: dither on request
@@ -121,7 +121,7 @@ export default {
     if (!src) return new Response("missing ?src=", { status: 400 });
     try {
       const out = await dither(src, { preset: "risograph", maxDim: 800 });
-      return new Response(out.toPNG(), { headers: { "content-type": "image/png" } });
+      return new Response(await out.toPNG(), { headers: { "content-type": "image/png" } });
     } catch (err) {
       if (err instanceof DithError) return Response.json(err.toJSON(), { status: 400 });
       throw err;
@@ -140,7 +140,7 @@ There is no contact-sheet call. Render each candidate to its own file (or draw e
 const bytes = await readFile("photo.jpg");
 for (const preset of ["mac-classic", "editorial-print", "risograph", "film-stipple"] as const) {
   const out = await dither(bytes, { preset, maxDim: 400 });
-  await writeFile(`variants/${preset}.png`, out.toPNG());
+  await writeFile(`variants/${preset}.png`, await out.toPNG());
 }
 ```
 
@@ -150,7 +150,7 @@ for (const preset of ["mac-classic", "editorial-print", "risograph", "film-stipp
 const algorithms = ["floyd-steinberg", "atkinson", "ostromoukhov", "bayer8", "blue-noise", "halftone"] as const;
 for (const algorithm of algorithms) {
   const out = await dither(bytes, { algorithm, palette: "newsprint", maxDim: 300 });
-  await writeFile(`variants/${algorithm}.png`, out.toPNG());
+  await writeFile(`variants/${algorithm}.png`, await out.toPNG());
 }
 ```
 
@@ -159,7 +159,7 @@ for (const algorithm of algorithms) {
 ```ts
 for (const preset of ["mac-classic", "halftone-zine", "risograph", "gameboy", "crt-amber", "woodcut"] as const) {
   const out = await generate("sphere", { preset });
-  await writeFile(`variants/sphere-${preset}.png`, out.toPNG());
+  await writeFile(`variants/sphere-${preset}.png`, await out.toPNG());
 }
 ```
 
@@ -202,7 +202,7 @@ const names = (await readdir("assets")).filter((n) => n.endsWith(".png"));
 for (const name of names) {
   try {
     const out = await dither(`assets/${name}`, { ...brandStipple, maxDim: 1200 });
-    await writeFile(`dithered/${name}`, out.toPNG());
+    await writeFile(`dithered/${name}`, await out.toPNG());
   } catch (err) {
     if (!(err instanceof DithError)) throw err;
     console.error(name, err.code, err.message);
@@ -232,8 +232,8 @@ const same = await dither(photo, { recipe: first.recipe });       // same pixels
 ### Check that two renders are the same
 
 ```ts
-const pngA = (await dither(bytes, "film-stipple")).toPNG();
-const pngB = (await dither(bytes, "film-stipple")).toPNG();
+const pngA = await (await dither(bytes, "film-stipple")).toPNG();
+const pngB = await (await dither(bytes, "film-stipple")).toPNG();
 Buffer.compare(pngA, pngB) === 0;   // true: same input and options, same bytes
 ```
 
@@ -243,7 +243,7 @@ Change `seed` to get a different stipple from the same options.
 
 ```ts
 const out = await dither("https://example.com/img.png", { preset: "mac-classic", maxDim: 800 });
-await writeFile("out.png", out.toPNG());
+await writeFile("out.png", await out.toPNG());
 ```
 
 A `Response` works too (`await dither(await fetch(url), ...)`); one with an error status throws `INVALID_ARGUMENT`.
