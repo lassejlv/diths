@@ -8,7 +8,7 @@ import { DithError, invalid } from "../errors.ts";
 
 export { DithError, invalid };
 
-export const NOT_PORTED = "NOT_PORTED";
+const NOT_PORTED = "NOT_PORTED";
 
 /** Throw for a feature still on the port list, named by feature tag (`dither:riemersma`, `resize`). */
 export function notPorted(feature: string): never {

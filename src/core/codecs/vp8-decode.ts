@@ -341,7 +341,7 @@ class BoolDecoder {
 }
 
 /** A decoded key frame: Y, U and V planes padded to whole macroblocks. */
-export interface Vp8Frame {
+interface Vp8Frame {
   width: number;
   height: number;
   /** Macroblocks per row; the Y plane's stride is 16 times this, the chroma planes' 8 times. */

@@ -12,7 +12,7 @@ import { newImage } from "../types.ts";
 import { paletteBytes, workTable } from "./shared.ts";
 
 /** `same`: weights for 1, 2, ... pixels ahead; `next`/`after`: [dx, weight] taps one and two rows down. */
-export interface Kernel {
+interface Kernel {
   same: number[];
   next: [number, number][];
   after: [number, number][];
@@ -31,7 +31,7 @@ export const KERNELS: Record<string, Kernel> = {
 };
 
 /** Columns of padding on each side of a working row, so edge taps land in cells nothing reads. */
-export const ROW_PAD = 2;
+const ROW_PAD = 2;
 const ONE_BITS = f32Bits(1);
 const NOISE_MIN = f32(1e-5);
 
@@ -39,7 +39,7 @@ const NOISE_MIN = f32(1e-5);
  * DiffusionRows::load: reset `row` to the working-space values of source row `y` (through
  * `table`, see workTable); past the last row it is left as a scratch target.
  */
-export function loadRow(src: Uint8Array, width: number, height: number, table: Float32Array, y: number, row: Float32Array): void {
+function loadRow(src: Uint8Array, width: number, height: number, table: Float32Array, y: number, row: Float32Array): void {
   if (y >= height) return;
   row.fill(0);
   for (let p = y * width * 4, o = ROW_PAD * 3, end = p + width * 4; p < end; p += 4, o += 3) {

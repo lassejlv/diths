@@ -19,9 +19,9 @@ import type { ColorUsage, DithInfo, Recipe, Rgb } from "./types.ts";
 import { VERSION } from "./version.ts";
 
 /** Formats result.encode() writes. */
-export const FORMATS: readonly string[] = ["png", "svg", "gif", "webp", "jpeg", "bmp", "tiff"];
+const FORMATS: readonly string[] = ["png", "svg", "gif", "webp", "jpeg", "bmp", "tiff"];
 /** Encoded formats the engine decodes itself. */
-export const DECODERS: readonly string[] = ["png", "jpeg", "gif", "webp", "bmp", "tiff"];
+const DECODERS: readonly string[] = ["png", "jpeg", "gif", "webp", "bmp", "tiff"];
 /** Largest generated canvas a side. */
 const MAX_CANVAS = 16_384;
 
@@ -53,9 +53,19 @@ function defaults(): Record<string, unknown> {
   return recipeToPlain(resolveRecipe(DEFAULT_RECIPE as Partial<ResolvedRecipe>));
 }
 
+/** JSON text of a recipe object, rejecting values JSON cannot hold (bigint, NaN, Infinity) by field name. */
+function recipeJson(value: unknown): string {
+  return JSON.stringify(value, (key, v: unknown) => {
+    if (typeof v === "bigint" || (typeof v === "number" && !Number.isFinite(v))) {
+      throw new DithError("INVALID_RECIPE_JSON", `recipe field '${key}' is ${typeof v === "bigint" ? `the bigint ${v}` : String(v)}, not a finite number`, "Use plain finite numbers in a recipe, as result.recipe gives them.");
+    }
+    return v;
+  });
+}
+
 /** A complete recipe from a partial one: missing fields, nested ones included, take the defaults. */
 function resolve(partial: unknown): ResolvedRecipe {
-  return parseRecipeJson(JSON.stringify(merge(defaults(), partial ?? {})));
+  return parseRecipeJson(recipeJson(merge(defaults(), partial ?? {})));
 }
 
 /** The recipe of a built-in preset; procedural drops photo preparation, as `generate()` needs. */
@@ -85,9 +95,12 @@ export function recipe(spec: Recipe | string | undefined): Recipe {
 }
 
 function asImage(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number): Image {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw invalid("input", `pixels need a whole-number width and height of at least 1, got ${width}x${height}`);
+  }
   const expected = width * height * 4;
-  if (!(width > 0) || !(height > 0) || rgba.length !== expected) {
-    throw invalid("rgba", "expected " + width + "x" + height + "x4 = " + expected + " bytes of RGBA, got " + rgba.length);
+  if (rgba.length !== expected) {
+    throw invalid("input", `pixel data has ${rgba.length} bytes, but ${width}x${height} RGBA needs ${expected} (width x height x 4)`);
   }
   return { width, height, data: new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength) };
 }
@@ -111,7 +124,7 @@ export function dither(rgba: Uint8Array | Uint8ClampedArray, width: number, heig
 }
 
 /** Generator options as the API layer builds them (the generator's source fields, snake_case). */
-export type GenerateSource = Record<string, unknown>;
+type GenerateSource = Record<string, unknown>;
 
 /** Draw a procedural source as `generate()` does, then dither it with a complete recipe. */
 export function generate(source: GenerateSource, plain: Recipe): Rendered {
@@ -120,8 +133,8 @@ export function generate(source: GenerateSource, plain: Recipe): Rendered {
   const width = (source.width as number | undefined) ?? 640;
   const height = (source.height as number | undefined) ?? 480;
   for (const [field, value] of [
-    ["width", width],
-    ["height", height],
+    ["canvasWidth", width],
+    ["canvasHeight", height],
   ] as const) {
     if (!(Number.isInteger(value) && value >= 1 && value <= MAX_CANVAS)) throw invalid(field, "must be in 1..=" + MAX_CANVAS + " (got " + value + ")");
   }
@@ -136,7 +149,7 @@ export function generate(source: GenerateSource, plain: Recipe): Rendered {
     seed: (source.seed as number | bigint | undefined) ?? 42,
     phase: f32((source.phase as number | undefined) ?? 0),
     motion_amplitude: f32((source.motion_amplitude as number | undefined) ?? 1),
-    inflate: inflateParams("sphere", {
+    inflate: inflateParams({
       depth: inflate.depth,
       specular: inflate.specular,
       rim: inflate.rim,

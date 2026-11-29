@@ -14,7 +14,7 @@ import { blueNoise64 } from "./blue-noise.ts";
 import { paletteBytes, reseedRow, seedHalves, workTable } from "./shared.ts";
 
 /** A square threshold matrix in [0, 1), row-major, `size` cells a side. */
-export interface Screen {
+interface Screen {
   matrix: Float32Array;
   size: number;
 }

@@ -2,27 +2,21 @@
  * GIF, as dith v0.8.1 writes and reads it.
  *
  * Writing is dith's own container and LZW encoder (dith-core v0.8.1 src/gif_lzw.rs): `encodeGifStill`
- * for stills and `lzwCompress` + `writeGif` for the frames animate.rs assembles. Reading follows the
- * two ways dith decodes GIF input: `decodeGif` is `image::load_from_memory` (the first frame, image
- * 0.25.10's GifDecoder over gif 0.14.2) and `decodeGifFrames` is that decoder's `into_frames`
- * (every frame composited with its disposal). Both drive the LZW decoder exactly as the gif crate
- * does, sub-block by sub-block in the 8 KiB slices its BufReader hands over, so malformed files
- * fail or decode as they do in dith.
+ * compresses with `lzwCompress` and wraps the result with `writeGif`. Reading is `decodeGif`, dith's
+ * `image::load_from_memory` (the first frame, image 0.25.10's GifDecoder over gif 0.14.2). It drives
+ * the LZW decoder exactly as the gif crate does, sub-block by sub-block in the 8 KiB slices its
+ * BufReader hands over, so malformed files fail or decode as they do in dith.
  */
 
 import { DithError } from "../errors.ts";
-import type { Frame, Image } from "../types.ts";
+import type { Image } from "../types.ts";
 import { LZW_NO_PROGRESS, LZW_OK, LzwDecoder, LzwInvalidCode, lzwCompress, weezlCompress } from "./lzw.ts";
-import type { GifIndices, GifLzw } from "./lzw.ts";
-
-export { lzwCompress };
-export type { GifIndices, GifLzw };
 
 /** What a decoder does with a frame's area once its delay has passed (Rust's `Disposal`). */
-export type GifDisposal = "keep" | "background";
+type GifDisposal = "keep" | "background";
 
 /** One LZW-compressed image of a GIF (Rust's `gif_lzw::Frame`). */
-export interface GifFrame {
+interface GifFrame {
   left: number;
   top: number;
   width: number;
@@ -44,7 +38,7 @@ function bad(reason: string): never {
 }
 
 /** Whether `bytes` start with a GIF signature (what `image::guess_format` checks). */
-export function isGif(bytes: Uint8Array): boolean {
+function isGif(bytes: Uint8Array): boolean {
   return (
     bytes.length >= 6 &&
     bytes[0] === 0x47 &&
@@ -73,7 +67,7 @@ const SEEN_SIZE = 1 << (32 - SEEN_SHIFT);
  * output.rs `ColorIndex`: an open-addressing map from an RGBA color, as the little-endian word of
  * its bytes, to a palette index, for at most 256 colors.
  */
-export class ColorIndex {
+class ColorIndex {
   /** Keys as signed words, so `r | g << 8 | b << 16 | a << 24` and its unsigned form are one key. */
   readonly keys: Int32Array = new Int32Array(1 << INDEX_BITS);
   readonly values: Uint16Array = new Uint16Array(1 << INDEX_BITS).fill(INDEX_EMPTY);
@@ -167,7 +161,7 @@ const NETSCAPE = [0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x
  * color table as RGB triples; `loops` adds the looping extension (0 repeats forever) and is null
  * for stills.
  */
-export function writeGif(
+function writeGif(
   width: number,
   height: number,
   palette: Uint8Array,
@@ -232,12 +226,7 @@ export function writeGif(
  * it over (alpha 255 or 0, every transparent pixel the first transparent pixel's color); `speed` is
  * NeuQuant's sampling factor (1 for stills, 10 for animation frames).
  */
-export type GifQuantizer = (rgba: Uint8Array, speed: number) => { palette: Uint8Array; indices: Uint8Array };
-
-/** animate.rs `gif_delay_centis`: a delay in ms as GIF centiseconds, rounded, at least 2. */
-export function gifDelayCentis(delayMs: number): number {
-  return Math.min(Math.max(Math.floor((delayMs + 5) / 10), 2), 0xffff);
-}
+type GifQuantizer = (rgba: Uint8Array, speed: number) => { palette: Uint8Array; indices: Uint8Array };
 
 /** One frame as the gif crate's encoder takes it: a local palette over the whole canvas. */
 interface PaletteFrame {
@@ -374,25 +363,6 @@ export function encodeGifFallback(img: Image, quantize: GifQuantizer): Uint8Arra
   if (width > 0xffff || height > 0xffff) tooLarge();
   const frame = frameFromRgba(img.data.slice(0, width * height * 4), 1, quantize);
   return writeGifCrate(width, height, null, [{ ...frame, delay: 0 }]);
-}
-
-/**
- * animate.rs `encode_quantized_gif`: every frame quantized to its own palette (`quantize` at speed
- * 10 above 256 colors) and stored whole, looping `loops` times (0 forever).
- */
-export function encodeGifQuantized(frames: readonly Frame[], loops: number, quantize: GifQuantizer): Uint8Array {
-  const { width, height } = frames[0].image;
-  if (width > 0xffff || height > 0xffff) tooLarge();
-  const stored = frames.map((frame) => {
-    if (frame.image.width !== width || frame.image.height !== height)
-      throw new DithError(
-        "RUNTIME_ERROR",
-        "encoding gif output: every frame must have the first frame's size",
-        "Give all frames one size.",
-      );
-    return { ...frameFromRgba(frame.image.data.slice(0, width * height * 4), 10, quantize), delay: gifDelayCentis(frame.delayMs) };
-  });
-  return writeGifCrate(width, height, loops, stored);
 }
 
 /** The gif crate's BufReader hands the decoder the file in slices of this size. */
@@ -696,61 +666,6 @@ export function decodeGif(bytes: Uint8Array): Image {
       data.set(frame.subarray(src, src + (x1 - x0) * 4), (y * width + x0) * 4);
     }
     return { width, height, data };
-  } catch (err) {
-    return gifError(err);
-  }
-}
-
-/**
- * Decode every frame of a GIF as dith's animation input does (image's GifDecoder `into_frames`):
- * each frame composited over the canvas its predecessors left (keep, background and previous
- * disposal), with the delay image reports (hundredths of a second times 10). dith's
- * `convert_image_frames` then raises delays under 20 ms to 100 ms and applies --fps and
- * --max-frames; that is the caller's.
- */
-export function decodeGifFrames(bytes: Uint8Array): Frame[] {
-  try {
-    const reader = new GifReader(bytes);
-    const { width, height } = reader;
-    const n = width * height;
-    const canvas = new Int32Array(n);
-    const frames: Frame[] = [];
-    for (;;) {
-      const info = reader.nextFrame();
-      if (!info) return frames;
-      const frame = reader.readFrame(info);
-      const src = new Int32Array(frame.buffer);
-      const { left, top, width: fw, height: fh, dispose } = info;
-      let data = frame;
-      if (left === 0 && top === 0 && fw === width && fh === height) {
-        for (let i = 0; i < n; i++) {
-          let px = src[i];
-          if (px >>> 24 === 0) px = src[i] = canvas[i];
-          if (dispose <= 1) canvas[i] = px;
-          else if (dispose === 2) canvas[i] = 0;
-        }
-      } else {
-        data = new Uint8Array(n * 4);
-        const out = new Int32Array(data.buffer);
-        out.set(canvas);
-        const x0 = Math.min(left, width);
-        const x1 = Math.min(left + fw, width);
-        const y1 = Math.min(top + fh, height);
-        for (let y = top; y < y1; y++) {
-          const s = (y - top) * fw - left;
-          const row = y * width;
-          for (let x = x0; x < x1; x++) {
-            const i = row + x;
-            let px = src[s + x];
-            if (px >>> 24 === 0) px = canvas[i];
-            out[i] = px;
-            if (dispose <= 1) canvas[i] = px;
-            else if (dispose === 2) canvas[i] = 0;
-          }
-        }
-      }
-      frames.push({ image: { width, height, data }, delayMs: info.delay * 10 });
-    }
   } catch (err) {
     return gifError(err);
   }

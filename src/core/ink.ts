@@ -11,10 +11,10 @@ import type { Palette } from "./palette/palette.ts";
 import type { Image, ResolvedRecipe, Rgb } from "./types.ts";
 
 /** SolidInk: every field is off when unset. */
-export type SolidInk = Pick<ResolvedRecipe["dither"], "ink_below" | "paper_above" | "ink_lines">;
+type SolidInk = Pick<ResolvedRecipe["dither"], "ink_below" | "paper_above" | "ink_lines">;
 
 /** Row-major per-pixel decisions (1 = set) for one image; `ink` wins over `paper` where both are set. */
-export interface InkMasks {
+interface InkMasks {
   ink: Uint8Array;
   paper: Uint8Array;
 }
@@ -25,7 +25,7 @@ const REFERENCE_LONG_SIDE = 3024;
 const FIXED_ONE = 65536;
 
 /** SolidInk::is_active: whether any setting would change a render. */
-export function inkActive(settings: SolidInk): boolean {
+function inkActive(settings: SolidInk): boolean {
   return (
     (settings.ink_below != null && settings.ink_below > 0) ||
     (settings.paper_above != null && settings.paper_above < 1) ||
@@ -37,14 +37,8 @@ export function inkActive(settings: SolidInk): boolean {
  * InkMasks::compute: the ink mask (dark tones or outlines, cleaned with a 3x3 median) and the paper
  * mask (light tones) from the prepared pre-dither image.
  */
-export function computeInkMasks(img: Image, settings: SolidInk): InkMasks {
+function computeInkMasks(img: Image, settings: SolidInk): InkMasks {
   return inkMaskRows(img.data, img.width, img.height, 0, 0, img.height, settings);
-}
-
-/** The rows the masks of one row read on each side: the outline blur's radius (with ink lines), plus one for the median. */
-export function inkHalo(width: number, height: number, settings: SolidInk): number {
-  const lines = settings.ink_lines != null && settings.ink_lines > 0;
-  return (lines ? gaussianKernel(outlineSigma(width, height)).length >> 1 : 0) + 1;
 }
 
 /**
@@ -52,7 +46,7 @@ export function inkHalo(width: number, height: number, settings: SolidInk): numb
  * `top ..`, which reach inkHalo rows beyond those rows where the image has them. Blur and median taps
  * clamp to the whole image, so the masks equal those rows of the whole image's masks.
  */
-export function inkMaskRows(
+function inkMaskRows(
   band: Uint8Array,
   width: number,
   height: number,
@@ -98,7 +92,7 @@ export function applySolidInk(source: Image, dithered: Image, palette: Palette, 
 }
 
 /** apply_solid_ink's second half: force the pixels of `dithered` (in place) that `masks` set to ink or paper. */
-export function applyInkMasks(dithered: Image, masks: InkMasks, palette: Palette): void {
+function applyInkMasks(dithered: Image, masks: InkMasks, palette: Palette): void {
   const [inkColor, paperColor] = inkAndPaper(palette);
   const { ink, paper } = masks;
   const out = dithered.data;
@@ -114,7 +108,7 @@ export function applyInkMasks(dithered: Image, masks: InkMasks, palette: Palette
 }
 
 /** ink_and_paper: the darkest (first minimum) and lightest (last maximum) palette colours by Oklab lightness. */
-export function inkAndPaper(palette: Palette): [Rgb, Rgb] {
+function inkAndPaper(palette: Palette): [Rgb, Rgb] {
   const colors = palette.colors;
   if (colors.length === 0)
     return [

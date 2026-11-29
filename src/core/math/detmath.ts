@@ -135,7 +135,7 @@ const C4 = (-C2 * STEP * STEP) / 12.0;
 const C6 = (-C4 * STEP * STEP) / 30.0;
 
 /** sin(x) in f64 (sin_cos_f64's first half). */
-export function sinF64(x: number): number {
+function sinF64(x: number): number {
   const steps = x * (SIN_STEPS * FRAC_1_PI);
   const shifted = steps + ROUND_SHIFT;
   const n = shifted - ROUND_SHIFT;
@@ -148,7 +148,7 @@ export function sinF64(x: number): number {
 }
 
 /** cos(x) in f64 (sin_cos_f64's second half). */
-export function cosF64(x: number): number {
+function cosF64(x: number): number {
   const steps = x * (SIN_STEPS * FRAC_1_PI);
   const shifted = steps + ROUND_SHIFT;
   const n = shifted - ROUND_SHIFT;

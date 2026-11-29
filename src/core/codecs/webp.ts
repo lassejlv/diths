@@ -1085,7 +1085,7 @@ function writeHuffmanTree(w: BitWriter, frequencies: Uint32Array): { lengths: Ui
 function encodeWebpTruecolor(img: Image): Uint8Array {
   const { width, height } = img;
   if (width === 0 || width > MAX_DIMENSION || height === 0 || height > MAX_DIMENSION) {
-    throw new DithError("RUNTIME_ERROR", "encoding webp output: Invalid dimensions", "Verify input/output paths and permissions, or retry with --dry-run --json.");
+    throw new DithError("RUNTIME_ERROR", "encoding webp output: Invalid dimensions", "Encode a smaller image (maxDim) or use another format.");
   }
   const w = new BitWriter(img.data.length >> 1);
   w.put(0x2f, 8);
@@ -1184,7 +1184,7 @@ export function encodeWebp(img: Image): Uint8Array {
   if (layout.kind !== "indexed") return encodeWebpTruecolor(img);
   const { width, height } = img;
   if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
-    throw new DithError("RUNTIME_ERROR", "WebP supports at most " + MAX_DIMENSION + "x" + MAX_DIMENSION + " pixels, got " + width + "x" + height, "Verify input/output paths and permissions, or retry with --dry-run --json.");
+    throw new DithError("RUNTIME_ERROR", "WebP supports at most " + MAX_DIMENSION + "x" + MAX_DIMENSION + " pixels, got " + width + "x" + height, "Encode a smaller image (maxDim) or use another format.");
   }
   const palette = layout.palette;
   const widthBits = palette.length <= 2 ? 3 : palette.length <= 4 ? 2 : palette.length <= 16 ? 1 : 0;

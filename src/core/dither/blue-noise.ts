@@ -47,7 +47,7 @@ export function blueNoise64(): Float32Array {
 }
 
 /** generate_void_and_cluster: a tileable `size x size` threshold array in [0, 1), `(rank + 0.5) / n` per cell. */
-export function generateVoidAndCluster(size: number): Float32Array {
+function generateVoidAndCluster(size: number): Float32Array {
   const n = size * size;
   const initOnes = Math.floor(n / 10);
   const rng = new SplitMix64(0, 0xb10e4015, 0xe0000042);

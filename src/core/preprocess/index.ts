@@ -24,7 +24,7 @@ const C_01 = f32(0.1);
 const C_1E4 = f32(1e-4);
 
 /** preprocess.rs plan_dimensions: the output size for a source size. */
-export function planDimensions(srcW: number, srcH: number, opts: PreprocessOptions): [number, number] {
+function planDimensions(srcW: number, srcH: number, opts: PreprocessOptions): [number, number] {
   let w = Math.max(srcW, 1);
   let h = Math.max(srcH, 1);
   const scaled = (v: number, ratio: number) => asU32(Math.max(round(f32(f32(v) * ratio)), 1));
@@ -68,7 +68,7 @@ export function planDimensions(srcW: number, srcH: number, opts: PreprocessOptio
  * One stage of prepare. `resize` (Lanczos3), `crop` and `blur` make a new image; the others change
  * their image in place.
  */
-export type PrepareStep =
+type PrepareStep =
   | { kind: "resize"; width: number; height: number }
   | { kind: "crop"; x: number; y: number; width: number; height: number }
   | { kind: "flatten"; background: Rgb }
@@ -78,7 +78,7 @@ export type PrepareStep =
   | { kind: "tone"; opts: PreprocessOptions };
 
 /** What prepare does to a `srcWidth` x `srcHeight` image, in order, and the size it is finally scaled to. */
-export interface PreparePlan {
+interface PreparePlan {
   steps: PrepareStep[];
   finalWidth: number;
   finalHeight: number;
@@ -88,7 +88,7 @@ export interface PreparePlan {
  * preprocess.rs prepare's stages and their conditions: resize (cover is a resize and a centre crop),
  * pixel-size downscale, flatten, blur, sharpen, auto-levels, tone. Every executor runs these steps.
  */
-export function planPrepare(srcWidth: number, srcHeight: number, opts: PreprocessOptions): PreparePlan {
+function planPrepare(srcWidth: number, srcHeight: number, opts: PreprocessOptions): PreparePlan {
   const [finalWidth, finalHeight] = planDimensions(srcWidth, srcHeight, opts);
   const steps: PrepareStep[] = [];
   if (finalWidth !== srcWidth || finalHeight !== srcHeight) {
@@ -122,7 +122,7 @@ export function prepare(src: Image, opts: PreprocessOptions): PreparedImage {
 }
 
 /** One step of prepare on `img`; a step that works in place first copies the caller's `src`. */
-export function runStep(img: Image, src: Image, step: PrepareStep): Image {
+function runStep(img: Image, src: Image, step: PrepareStep): Image {
   if (step.kind === "resize") return resizeLanczos3(img, step.width, step.height);
   if (step.kind === "crop") return crop(img, step.x, step.y, step.width, step.height);
   if (step.kind === "blur") return gaussianBlur(img, step.sigma);
@@ -135,7 +135,7 @@ export function runStep(img: Image, src: Image, step: PrepareStep): Image {
 }
 
 /** `img` when prepare made it, else a copy of the caller's `src` to change in place (Rust's `Cow::into_owned`). */
-export function owned(img: Image, src: Image): Image {
+function owned(img: Image, src: Image): Image {
   return img === src ? { width: src.width, height: src.height, data: src.data.slice() } : img;
 }
 

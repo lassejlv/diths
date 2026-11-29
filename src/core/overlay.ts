@@ -16,12 +16,12 @@ const BAYER_THRESHOLD = BAYER4.map((v) => f32(f32(v + 0.5) / 16));
 const HALF = f32(0.5);
 
 /** load_overlay after decoding: a layer at exactly width x height (nearest-neighbour, so edges stay hard). */
-export function overlayAtSize(img: Image, width: number, height: number): Image {
+function overlayAtSize(img: Image, width: number, height: number): Image {
   return img.width === width && img.height === height ? img : resizeNearest(img, width, height);
 }
 
 /** composite_overlay: ink every block of \`target\` the overlay covers enough. */
-export function compositeOverlay(target: Image, overlay: Image, palette: Palette, opts: OverlayOptions, pixelSize: number): void {
+function compositeOverlay(target: Image, overlay: Image, palette: Palette, opts: OverlayOptions, pixelSize: number): void {
   const { width: w, height: h, data: dst } = target;
   const src = overlay.data;
   const ps = Math.max(pixelSize, 1);

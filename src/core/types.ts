@@ -20,14 +20,8 @@ export function newImage(width: number, height: number): Image {
   return { width, height, data: new Uint8Array(width * height * 4) };
 }
 
-/** One frame of an animation and how long it shows. */
-export interface Frame {
-  image: Image;
-  delayMs: number;
-}
-
 /** Where a recipe's colours come from (Rust's PaletteSpec, serialized as `{ mode, value }`). */
-export type PaletteSpec =
+type PaletteSpec =
   | { mode: "builtin"; value: string }
   | { mode: "colors"; value: Rgb[] }
   | { mode: "file"; value: string }

@@ -7,24 +7,17 @@
  * x - (w - 1) / 2 and its mirror differ only in sign.
  */
 
-import { GENERATORS } from "../catalog.ts";
 import { floatToU8, linearToOklab, linearToSrgbF32, SRGB_TO_LINEAR } from "../color.ts";
 import { defaultDisc, inflateTones, type InflateShape } from "./inflate.ts";
 import { cos, exp, powf, powi, sin } from "../math/detmath.ts";
 import { clamp, f32, round } from "../math/f32.ts";
 import { SplitMix64 } from "../math/splitmix.ts";
-import type { GeneratorInfo } from "../../types.ts";
 import type { Image, Rgb } from "../types.ts";
 
 /** Pattern ids in Rust's Pattern::ALL order (serde kebab-case). */
 export const PATTERNS = ["linear-gradient", "radial-gradient", "mesh", "sphere", "waves", "noise", "rings", "plasma", "checkerboard", "inflate"] as const;
 
 export type Pattern = (typeof PATTERNS)[number];
-
-/** Pattern::info: discovery metadata (what "dith list generators" prints). */
-export function patternInfo(pattern: Pattern): GeneratorInfo {
-  return GENERATORS.find((g) => g.id === pattern)!;
-}
 
 /** inflate.rs InflateParams: form and lighting of the inflate pattern (f32 fields). */
 export interface InflateParams {
@@ -56,25 +49,6 @@ export interface GenerateOptions {
   inflate: InflateParams;
   /** inflate.rs InflateShape for the inflate pattern (a centred disc when absent or another size). */
   shape?: InflateShape;
-}
-
-/** impl Default for GenerateOptions. */
-export function defaultGenerateOptions(): GenerateOptions {
-  return {
-    pattern: "sphere",
-    width: 640,
-    height: 480,
-    angle: 135,
-    frequency: 1,
-    stops: [
-      { r: 0x0f, g: 0x17, b: 0x2a },
-      { r: 0xf8, g: 0xfa, b: 0xfc },
-    ],
-    seed: 42,
-    phase: 0,
-    motion_amplitude: 1,
-    inflate: { depth: 1, specular: f32(0.42), rim: f32(0.28), ambient: f32(0.08), blend: 0, ground_shadow: 0 },
-  };
 }
 
 const TAU = f32(2 * Math.PI);
@@ -121,7 +95,7 @@ const MIRROR_MAX = 1 << 23;
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 
 /** Stops as Oklab [L, a, b] triples plus each segment's other - self (the difference Oklab::lerp scales). */
-export interface Stops {
+interface Stops {
   lab: Float32Array;
   delta: Float32Array;
   count: number;
@@ -132,7 +106,7 @@ const LINEAR_TO_SRGB = new Uint8Array(4097);
 for (let i = 0; i <= 4096; i++) LINEAR_TO_SRGB[i] = floatToU8(linearToSrgbF32(f32(i / 4096)));
 
 /** generate_pattern's stop list: the colours in Oklab, or black and white when fewer than two are given. */
-export function prepareStops(colors: readonly Rgb[]): Stops {
+function prepareStops(colors: readonly Rgb[]): Stops {
   const list = colors.length >= 2 ? colors : [{ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }];
   const count = list.length;
   const lab = new Float32Array(count * 3);
@@ -255,7 +229,7 @@ export function generatePattern(opts: GenerateOptions): Image {
 }
 
 /** The inflate arm's render_parallel: sample the stops at one precomputed tone per pixel. */
-export function renderTones(out: Uint32Array, stops: Stops, tones: Float32Array): void {
+function renderTones(out: Uint32Array, stops: Stops, tones: Float32Array): void {
   for (let i = 0; i < out.length; i++) out[i] = sampleStops(stops, tones[i]);
 }
 
@@ -520,38 +494,10 @@ function hashFinish(hi: number, lo: number): number {
   return ((hi ^ (hi >>> 31)) >>> 8) / 16777216;
 }
 
-const SCRATCH = new Uint32Array(6);
-
 /** Split a u64 seed into [hi, lo] words. */
 function seedWords(seed: number | bigint, add: number): [number, number] {
   const s = BigInt.asUintN(64, BigInt(seed) + BigInt(add));
   return [Number(s >> 32n), Number(s & 0xffffffffn)];
-}
-
-/** generate.rs hash_2d: a SplitMix-style hash of a lattice point, in [0, 1). Reference path; renderNoise inlines it. */
-export function hash2d(ix: number, iy: number, seed: number | bigint): number {
-  const [sHi, sLo] = seedWords(seed, 0);
-  mulI32(ix, K1_HI, K1_LO, SCRATCH, 0);
-  mulI32(iy, K2_HI, K2_LO, SCRATCH, 2);
-  mulU64(sHi, sLo, K3_HI, K3_LO, SCRATCH, 4);
-  return hashFinish((SCRATCH[0] ^ SCRATCH[2] ^ SCRATCH[4]) >>> 0, (SCRATCH[1] ^ SCRATCH[3] ^ SCRATCH[5]) >>> 0);
-}
-
-/** generate.rs value_noise_2d: smoothstep-interpolated lattice noise. Reference path; renderNoise inlines it. */
-export function valueNoise2d(x: number, y: number, seed: number | bigint): number {
-  const ix = floorI32(x);
-  const iy = floorI32(y);
-  const fx = f32(x - ix);
-  const fy = f32(y - iy);
-  const ux = f32(f32(fx * fx) * f32(3 - f32(2 * fx)));
-  const uy = f32(f32(fy * fy) * f32(3 - f32(2 * fy)));
-  const a = hash2d(ix, iy, seed);
-  const b = hash2d((ix + 1) | 0, iy, seed);
-  const c = hash2d(ix, (iy + 1) | 0, seed);
-  const d = hash2d((ix + 1) | 0, (iy + 1) | 0, seed);
-  const top = f32(a + f32(f32(b - a) * ux));
-  const bot = f32(c + f32(f32(d - c) * ux));
-  return f32(top + f32(f32(bot - top) * uy));
 }
 
 const OCTAVES = 5;

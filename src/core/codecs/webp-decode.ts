@@ -11,7 +11,7 @@
  */
 
 import { DithError } from "../errors.ts";
-import type { Frame, Image } from "../types.ts";
+import type { Image } from "../types.ts";
 import { decodeVp8, vp8ToRgba } from "./vp8-decode.ts";
 import { BitReader, LosslessDecoder } from "./vp8l-decode.ts";
 
@@ -24,7 +24,7 @@ function bad(reason: string): never {
 }
 
 /** RIFF....WEBP, the signature image::guess_format routes to the WebP decoder. */
-export function isWebp(bytes: Uint8Array): boolean {
+function isWebp(bytes: Uint8Array): boolean {
   return (
     bytes.length >= 12 &&
     bytes[0] === 0x52 &&
@@ -346,23 +346,4 @@ export function decodeWebp(bytes: Uint8Array): Image {
     applyAlpha(data, vp8.width, vp8.height, alpha.filter, alpha.data);
   }
   return { width, height, data };
-}
-
-/**
- * Every frame of an animated WebP, composited, with its duration (image's AnimationDecoder for
- * WebP, as dith's animate command reads one). A still WebP is one frame with no delay.
- */
-export function decodeWebpFrames(bytes: Uint8Array): Frame[] {
-  if (!isWebp(bytes)) bad("signature");
-  const c = readContainer(bytes);
-  if (!c.animated) return [{ image: decodeWebp(bytes), delayMs: 0 }];
-  const a: Animation = { next: c.chunks.get("ANMF")!.start - 8, canvas: new Uint8Array(c.width * c.height * 4) };
-  const frames: Frame[] = [];
-  for (let i = 0; i < c.numFrames; i++) {
-    const delayMs = readFrame(bytes, c, a);
-    const data = a.canvas.slice();
-    if (!c.hasAlpha) opaque(data);
-    frames.push({ image: { width: c.width, height: c.height, data }, delayMs });
-  }
-  return frames;
 }

@@ -29,15 +29,53 @@ function set(target: Record<string, unknown>, path: string, value: unknown): voi
   node[last] = value;
 }
 
-const flag = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+const BOOLEANS = new Set(["serpentine", "autoLevels", "grayscale", "invert", "svgSkipBg", "optimize"]);
+const STRINGS = new Set(["preset", "algorithm", "palette", "colorSpace", "fit", "alphaMode", "background", "svgShape"]);
+const WHOLE = new Set(["autoPalette", "patternScale", "seed", "width", "height", "maxDim", "pixelSize", "canvasWidth", "canvasHeight"]);
 
-/** Reject unknown option names, which are typos more often than not. */
+const isWhole = (v: unknown): boolean => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+function shown(value: unknown): string {
+  if (typeof value === "string") return `'${value.length > 40 ? `${value.slice(0, 40)}…` : value}'`;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return `${typeof value} ${String(value)}`;
+  return value === null ? "null" : Array.isArray(value) ? "an array" : typeof value;
+}
+
+/** Reject a value of the wrong type up front, naming the option, before it reaches the recipe. */
+function checkType(name: string, value: unknown): void {
+  const expect = (ok: boolean, what: string) => {
+    if (!ok) throw invalid(name, `expected ${what}, got ${shown(value)}`, undefined, `Pass ${name} as ${what}.`);
+  };
+  if (BOOLEANS.has(name)) expect(typeof value === "boolean", "true or false");
+  else if (STRINGS.has(name)) expect(typeof value === "string", "a string");
+  else if (name === "colors" || name === "stops") expect(typeof value === "string" || (Array.isArray(value) && value.every((v) => typeof v === "string")), "hex colors as a string or an array of strings");
+  else if (name === "patternOffset") expect(Array.isArray(value) && value.length === 2 && value.every(isWhole), "[x, y] whole numbers >= 0");
+  else if (name === "recipe") expect(typeof value === "string" || (typeof value === "object" && value !== null && !Array.isArray(value)), "a recipe object or its JSON text");
+  else if (WHOLE.has(name)) expect(isWhole(value), "a whole number >= 0");
+  else expect(typeof value === "number" && Number.isFinite(value), "a finite number");
+}
+
+/** Reject unknown option names, which are typos more often than not, and values of the wrong type. */
 function checkNames(options: object, known: readonly string[]): void {
-  for (const key of Object.keys(options)) {
+  for (const [key, value] of Object.entries(options)) {
     if (!known.includes(key)) {
       throw invalid(key, "unknown option", known, `Options are camelCase names (pixelSize, maxDim, ...). Valid: ${known.join(", ")}.`);
     }
+    if (value !== undefined) checkType(key, value);
   }
+}
+
+/** Option names by the engine's kebab-case field names, so errors name what the caller passed. */
+const CAMEL = new Map(
+  [...Object.keys(DITHER_FIELDS), ...Object.keys(GENERATE_FIELDS)].map((name) => [name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), name]),
+);
+
+/** An engine error with its field named as the option (`pixel-size` becomes `pixelSize`). */
+export function apiError(err: DithError): DithError {
+  const match = /^invalid argument '([a-z\d-]+)'/.exec(err.message);
+  const name = match && CAMEL.get(match[1]);
+  if (!match || !name || name === match[1]) return err;
+  return new DithError(err.code, err.message.replace(match[0], `invalid argument '${name}'`), err.suggestion, err.validValues, { cause: err.cause });
 }
 
 /**
@@ -55,7 +93,7 @@ export function buildRecipe(options: DitherOptions, procedural: boolean): Recipe
     const path = DITHER_FIELDS[name];
     if (value === undefined || !path || path === "palette") continue;
     const choices = CHOICES[name];
-    if (choices && !choices.includes(value as string)) throw invalid(flag(name), `'${String(value)}' is not one of the choices`, choices);
+    if (choices && !choices.includes(value as string)) throw invalid(name, `'${String(value)}' is not one of the choices`, choices);
     set(recipe as Record<string, unknown>, path, name === "background" ? rgb(value as string) : value);
   }
   return recipe;

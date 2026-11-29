@@ -30,7 +30,7 @@ function unsupported(reason: string): never {
 }
 
 /** image's format guess: the file starts with "BM". */
-export function isBmp(bytes: Uint8Array): boolean {
+function isBmp(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d;
 }
 

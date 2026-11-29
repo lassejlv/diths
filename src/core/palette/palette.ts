@@ -132,7 +132,7 @@ export class Palette {
       const levels = Number(gray[1]);
       if (levels >= 2 && levels <= 64) return Palette.grayscale(levels);
     }
-    throw new DithError("UNKNOWN_PALETTE", `unknown built-in palette '${name}'`, 'Run `dith list palettes --json`, use `grayN` (e.g. gray4), or pass --colors "#111,#eee".', BUILTIN_IDS);
+    throw new DithError("UNKNOWN_PALETTE", `unknown built-in palette '${name}'`, 'Use a built-in palette (palettes() lists them), grayN such as gray4, or colors: ["#111", "#eee"].', BUILTIN_IDS);
   }
 
   /** Palette::from_hex_list: comma, semicolon or whitespace separated hex colours. */

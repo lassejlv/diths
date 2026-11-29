@@ -19,7 +19,7 @@ type Strategy = { fixed: number } | "minsum" | "entropy" | "bigrams" | "bigent";
 const STRATEGIES: Strategy[] = [{ fixed: 0 }, { fixed: 1 }, { fixed: 2 }, { fixed: 3 }, { fixed: 4 }, "minsum", "entropy", "bigrams", "bigent"];
 
 /** One image stream: unfiltered scanlines of rowLen bytes. */
-export interface RawStream {
+interface RawStream {
   raw: Uint8Array;
   rowLen: number;
 }
@@ -72,7 +72,7 @@ function score(strategy: Strategy, row: Uint8Array): number {
 }
 
 /** apply_strategy: every row of raw filtered, with its filter type byte in front. */
-export function applyStrategy(strategy: Strategy, stream: RawStream, bpp: number): Uint8Array {
+function applyStrategy(strategy: Strategy, stream: RawStream, bpp: number): Uint8Array {
   const { raw, rowLen } = stream;
   const rows = rowLen ? raw.length / rowLen : 0;
   const out = new Uint8Array(rows * (rowLen + 1));
@@ -102,7 +102,7 @@ export function applyStrategy(strategy: Strategy, stream: RawStream, bpp: number
 }
 
 /** palette_orders: the original order, most frequent first, darkest first; translucent entries stay ahead. */
-export function paletteOrders(palette: Uint32Array, counts: Float64Array): number[][] {
+function paletteOrders(palette: Uint32Array, counts: Float64Array): number[][] {
   const identity = Array.from(palette, (_, i) => i);
   const opaque = (i: number) => (palette[i] >>> 24 === 255 ? 1 : 0);
   const byCount = identity.slice().sort((a, b) => opaque(a) - opaque(b) || counts[b] - counts[a]);
@@ -118,7 +118,7 @@ export function paletteOrders(palette: Uint32Array, counts: Float64Array): numbe
  * FINALISTS best are compressed at high effort, and the smallest wins. Returns the streams and
  * their total size.
  */
-export function bestStreams(streams: RawStream[], bpp: number): { zlib: Uint8Array[]; size: number } {
+function bestStreams(streams: RawStream[], bpp: number): { zlib: Uint8Array[]; size: number } {
   const zlib: Uint8Array[] = [];
   let size = 0;
   for (const stream of streams) {
@@ -169,12 +169,12 @@ function pack(indices: Uint8Array, width: number, depth: number): Uint8Array {
 }
 
 /** An image stream of an indexed or truecolor PNG/APNG, with its frame width in pixels. */
-export interface ImageStream extends RawStream {
+interface ImageStream extends RawStream {
   width: number;
 }
 
 /** The chosen palette (packed RGBA words, in the order written) and each stream's zlib data. */
-export interface Recompressed {
+interface Recompressed {
   palette: Uint32Array | null;
   zlib: Uint8Array[];
 }

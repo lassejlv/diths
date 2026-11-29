@@ -244,39 +244,9 @@ export function resizeLanczos3(src: Image, width: number, height: number): Image
   return resample(src, width, height, LANCZOS3);
 }
 
-/** The source rows `[top, bottom)` that output rows `y0 .. y1` of a Lanczos3 resize from `srcHeight` to `height` rows read. */
-export function resizeSourceRows(srcHeight: number, height: number, y0: number, y1: number): [number, number] {
-  const { first, count } = windows(srcHeight, height, LANCZOS3, y0, y1);
-  let bottom = 0;
-  for (let i = 0; i < first.length; i++) bottom = Math.max(bottom, first[i] + count[i]);
-  return [first[0], bottom];
-}
-
-/**
- * Rows `y0 .. y0 + rows` of `resizeLanczos3` from a non-empty `srcWidth` x `srcHeight` image to
- * `width` x `height`, from `raw`, its rows `top ..` as resizeSourceRows names them.
- */
-export function resizeLanczos3Rows(
-  raw: Uint8Array,
-  srcWidth: number,
-  srcHeight: number,
-  top: number,
-  width: number,
-  height: number,
-  y0: number,
-  rows: number,
-): Uint8Array {
-  return resampleRows(raw, srcWidth, srcHeight, top, width, height, y0, rows, LANCZOS3);
-}
-
 /** resample.rs resize_nearest: `imageops::resize(.., FilterType::Nearest)`. */
 export function resizeNearest(src: Image, width: number, height: number): Image {
   return resample(src, width, height, NEAREST);
-}
-
-/** `imageops::resize(.., FilterType::Triangle)`, as inflate.rs fits its assets. */
-export function resizeTriangle(src: Image, width: number, height: number): Image {
-  return resample(src, width, height, TRIANGLE);
 }
 
 /** `imageops::crop_imm(src, x, y, width, height).to_image()`: the rectangle is clamped to the image. */

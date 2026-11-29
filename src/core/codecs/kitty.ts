@@ -10,7 +10,7 @@ import { encodeFastPng } from "./png.ts";
 const CHUNK_SIZE = 4096;
 
 /** Options for Kitty graphics output (output.rs KittyOptions). */
-export interface KittyOptions {
+interface KittyOptions {
   /** Display width in terminal columns (c=). */
   cols?: number | null;
   /** Display height in terminal rows (r=). */
@@ -25,15 +25,10 @@ export interface KittyOptions {
   imageId?: number | null;
 }
 
-/** The escape that clears every Kitty graphics placement. */
-export function kittyClearSequence(tmuxPassthrough: boolean): string {
-  return tmuxPassthrough ? "\x1bPtmux;\x1b\x1b_Ga=d,d=A,q=2\x1b\x1b\\\x1b\\" : "\x1b_Ga=d,d=A,q=2\x1b\\";
-}
-
 const TABLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /** RFC 4648 Base64. */
-export function base64(bytes: Uint8Array): string {
+function base64(bytes: Uint8Array): string {
   const parts: string[] = [];
   let chunk = "";
   const full = bytes.length - (bytes.length % 3);
@@ -57,7 +52,7 @@ export function base64(bytes: Uint8Array): string {
 }
 
 /** output.rs encode_kitty_png: wrap PNG bytes in chunked Kitty graphics escapes. */
-export function encodeKittyPng(png: Uint8Array, options: KittyOptions = {}): string {
+function encodeKittyPng(png: Uint8Array, options: KittyOptions = {}): string {
   const encoded = base64(png);
   const count = Math.max(Math.ceil(encoded.length / CHUNK_SIZE), 1);
   const open = options.tmuxPassthrough ? "\x1bPtmux;\x1b\x1b_G" : "\x1b_G";

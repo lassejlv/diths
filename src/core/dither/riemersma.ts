@@ -32,7 +32,7 @@ const U8_TO_UNIT = new Float32Array(256);
 for (let i = 0; i < 256; i++) U8_TO_UNIT[i] = i / 255;
 
 /** Receives the cells of a Hilbert walk in curve order. */
-export interface HilbertVisitor {
+interface HilbertVisitor {
   visit(x: number, y: number): void;
 }
 

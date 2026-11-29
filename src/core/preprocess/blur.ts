@@ -14,7 +14,7 @@ const C_NEG_05 = f32(-0.5);
 const SQRT_2PI = f32(Math.sqrt(f32(2 * f32(Math.PI))));
 
 /** Normalized Gaussian kernel, sized and scaled as image 0.25 sizes and scales its own. */
-export function gaussianKernel(sigma: number): Float32Array {
+function gaussianKernel(sigma: number): Float32Array {
   const size = asU32(Math.max(f32(f32(f32(f32(f32(sigma - C_08) / C_03) + 1) * 2) + 1), 3)) | 1;
   const scale = f32(1 / f32(SQRT_2PI * sigma));
   const mean = Math.floor(size / 2);
@@ -127,7 +127,7 @@ export function gaussianBlur(img: Image, sigma: number): Image {
  * Rows `y0 .. y0 + rows` of gaussianBlur on a non-empty `width` x `height` image, from `band`, its rows
  * `top ..`, which reach half the kernel (blurHalo) beyond those rows where the image has them.
  */
-export function gaussianBlurRows(
+function gaussianBlurRows(
   band: Uint8Array,
   width: number,
   height: number,
@@ -149,11 +149,6 @@ export function gaussianBlurRows(
   const acc = new Float32Array(stride);
   for (let y = y0; y < y0 + rows; y++) blurColumn(horizontal, kernel, y, height, top, stride, acc, out, (y - y0) * stride);
   return out;
-}
-
-/** The rows gaussianBlur reads on each side of an output row: half its kernel. */
-export function blurHalo(sigma: number): number {
-  return gaussianKernel(sigma).length >> 1;
 }
 
 /** One row of [1, 2, 1] / 4 horizontal tents over R, G and B (three bytes per pixel). */
@@ -212,7 +207,7 @@ export function applyUnsharpMask(img: Image, amount: number): void {
  * applyUnsharpMask on rows `y0 .. y0 + rows` of a `width` x `height` image, in place in `band`, its rows
  * `top ..`, which reach one row beyond those rows where the image has them. Returns those rows of `band`.
  */
-export function unsharpMaskRows(
+function unsharpMaskRows(
   band: Uint8Array,
   width: number,
   height: number,

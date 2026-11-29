@@ -52,7 +52,7 @@ const FIXED_LIT = decodeTable(Uint8Array.from({ length: 288 }, (_, i) => (i < 14
 const FIXED_DIST = decodeTable(new Uint8Array(30).fill(5), 30);
 
 /** Raw DEFLATE decode. `sizeHint` presizes the output. */
-export function inflate(input: Uint8Array, start = 0, sizeHint: number = input.length * 4): Uint8Array {
+function inflate(input: Uint8Array, start = 0, sizeHint: number = input.length * 4): Uint8Array {
   let out = new Uint8Array(Math.max(sizeHint, 1024));
   let op = 0;
   let pos = start;
@@ -170,9 +170,8 @@ export function zlibDecompress(input: Uint8Array, sizeHint?: number): Uint8Array
   return inflate(input, 2, sizeHint);
 }
 
-
 /** What a flate2 ZlibDecoder reader gets from a stream: the bytes decoded and whether the stream ended. */
-export interface StreamRead {
+interface StreamRead {
   data: Uint8Array;
   /** The final block and a matching Adler-32 trailer were read. */
   ended: boolean;
@@ -395,5 +394,3 @@ export function zlibStream(input: Uint8Array, start: number, wanted: number): St
   }
   return { data: out.subarray(0, op), ended };
 }
-
-export { adler32, deflateRaw, EFFORT_DEFAULT, EFFORT_HIGH, EFFORT_TRIAL, zlibCompress, type Effort } from "./deflate.ts";

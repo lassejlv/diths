@@ -66,7 +66,7 @@ export function applyAutoLevels(img: Image): void {
 }
 
 /** Add the luma counts of the RGBA pixels `px` that auto-levels measures (alpha 16 and up) to `hist`. */
-export function addLevelsHistogram(px: Uint8Array, hist: Uint32Array): void {
+function addLevelsHistogram(px: Uint8Array, hist: Uint32Array): void {
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] < 16) continue;
     const luma = roundNonNegative(f32(f32(LUMA_R[px[i]] + LUMA_G[px[i + 1]]) + LUMA_B[px[i + 2]]));
@@ -75,7 +75,7 @@ export function addLevelsHistogram(px: Uint8Array, hist: Uint32Array): void {
 }
 
 /** The auto-levels table for a whole image's luma histogram, or undefined when levels leave it unchanged. */
-export function levelsTable(hist: Uint32Array): Uint8Array | undefined {
+function levelsTable(hist: Uint32Array): Uint8Array | undefined {
   let total = 0;
   for (let i = 0; i < 256; i++) total += hist[i];
   if (total === 0) return undefined;
@@ -108,7 +108,7 @@ export function levelsTable(hist: Uint32Array): Uint8Array | undefined {
 }
 
 /** preprocess.rs apply_channel_table: replace the R, G and B bytes of every pixel through `table`. */
-export function applyChannelTable(img: Image, table: Uint8Array): void {
+function applyChannelTable(img: Image, table: Uint8Array): void {
   const px = img.data;
   for (let i = 0; i < px.length; i += 4) {
     px[i] = table[px[i]];

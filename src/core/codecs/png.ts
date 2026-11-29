@@ -18,7 +18,7 @@ import { zlibDecompress } from "./zlib.ts";
 /** image's default Limits::max_alloc. */
 const MAX_ALLOC = 512 * 1024 * 1024;
 
-export const PNG_SIGNATURE: Uint8Array = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+const PNG_SIGNATURE: Uint8Array = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 
 function bad(reason: string): never {
   throw new DithError("INVALID_ARGUMENT", `invalid argument 'input': not a valid PNG (${reason})`, "Pass PNG, JPEG, GIF or WebP bytes, or RGBA pixels.");
@@ -184,7 +184,7 @@ export function decodePng(bytes: Uint8Array): Image {
 }
 
 /** output.rs PngLayout: an RGBA palette (translucent entries first) when one fits, else RGB or RGBA. */
-export type PngLayout = { kind: "indexed"; palette: Uint32Array } | { kind: "rgb" } | { kind: "rgba" };
+type PngLayout = { kind: "indexed"; palette: Uint32Array } | { kind: "rgb" } | { kind: "rgba" };
 
 /** PngLayout::for_images over one image or every frame of an animation. */
 export function pngLayout(images: readonly Image[]): PngLayout {
@@ -222,7 +222,7 @@ function bitDepth(layout: PngLayout): number {
 }
 
 /** One PNG chunk: length, type, data and CRC. */
-export function pngChunk(type: string, data: Uint8Array): Uint8Array {
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const c = new Uint8Array(12 + data.length);
   const v = new DataView(c.buffer);
   v.setUint32(0, data.length);
@@ -237,7 +237,7 @@ function chunk(out: Uint8Array[], type: string, data: Uint8Array): void {
 }
 
 /** PNG scanlines with a filter-type 0 byte before each row. */
-export function pngScanlines(img: Image, layout: PngLayout): Uint8Array {
+function pngScanlines(img: Image, layout: PngLayout): Uint8Array {
   const { width, height, data } = img;
   if (layout.kind === "indexed") {
     const depth = bitDepth(layout);
@@ -278,7 +278,7 @@ export function pngScanlines(img: Image, layout: PngLayout): Uint8Array {
 }
 
 /** Signature, IHDR, and PLTE/tRNS for indexed layouts. */
-export function pngHeader(width: number, height: number, layout: PngLayout): Uint8Array[] {
+function pngHeader(width: number, height: number, layout: PngLayout): Uint8Array[] {
   const parts: Uint8Array[] = [PNG_SIGNATURE];
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
@@ -306,7 +306,7 @@ export function pngHeader(width: number, height: number, layout: PngLayout): Uin
 }
 
 /** Concatenate byte arrays. */
-export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
+function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
   let n = 0;
   for (const p of parts) n += p.length;
   const out = new Uint8Array(n);
@@ -323,7 +323,7 @@ export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
  * each row takes whichever of Up, Sub, Average and Paeth has the smallest sum of |byte as i8|,
  * the later filter winning ties, stopping at the first that sums to zero.
  */
-export function adaptiveFilter(scanlines: Uint8Array, stride: number, bpp: number): void {
+function adaptiveFilter(scanlines: Uint8Array, stride: number, bpp: number): void {
   const len = stride - 1;
   if (len <= 0) return;
   const rows = scanlines.length / stride;
@@ -379,7 +379,7 @@ function filterBpp(layout: PngLayout): number {
 }
 
 /** Filtered PNG scanlines for img: unfiltered for indexed layouts, adaptive for RGB and RGBA. */
-export function pngImageData(img: Image, layout: PngLayout): Uint8Array {
+function pngImageData(img: Image, layout: PngLayout): Uint8Array {
   const scanlines = pngScanlines(img, layout);
   if (layout.kind !== "indexed") adaptiveFilter(scanlines, scanlines.length / Math.max(img.height, 1), filterBpp(layout));
   return scanlines;

@@ -56,7 +56,7 @@ const THIRD = f32(1.0 / 3.0);
 const CBRT_ZERO = f32(1e-12);
 
 /** color.rs fast_cbrt_nonneg: a bit-trick seed and two f32 Newton steps. */
-export function fastCbrtNonneg(x: number): number {
+function fastCbrtNonneg(x: number): number {
   if (x <= CBRT_ZERO) return 0;
   let y = f32FromBits((Math.floor(f32Bits(x) / 3) + 0x2a51067f) >>> 0);
   y = f32(f32(f32(2 * y) + f32(x / f32(y * y))) * THIRD);
@@ -105,13 +105,6 @@ export function oklabToLinear(L: number, a: number, b: number, out: Float32Array
   out[at] = clamp(f32(f32(f32(X0 * l) - f32(X1 * m)) + f32(X2 * s)), 0, 1);
   out[at + 1] = clamp(f32(f32(f32(Y0 * l) + f32(Y1 * m)) - f32(Y2 * s)), 0, 1);
   out[at + 2] = clamp(f32(f32(f32(Z0 * l) - f32(Z1 * m)) + f32(Z2 * s)), 0, 1);
-}
-
-const LUM_R = f32(0.2126), LUM_G = f32(0.7152), LUM_B = f32(0.0722);
-
-/** LinearRgb::luminance (Rec. 709), clamped to [0, 1]. */
-export function linearLuminance(r: number, g: number, b: number): number {
-  return clamp(f32(f32(f32(LUM_R * r) + f32(LUM_G * g)) + f32(LUM_B * b)), 0, 1);
 }
 
 /** Rgb::to_hex: lowercase #rrggbb. */

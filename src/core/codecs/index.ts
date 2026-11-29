@@ -7,7 +7,7 @@
 import { notPorted } from "../errors.ts";
 import type { Image, ResolvedRecipe } from "../types.ts";
 import { encodeBmp } from "./bmp.ts";
-import { neuquantQuantizer } from "../animate/neuquant.ts";
+import { neuquantQuantizer } from "./neuquant.ts";
 import { decodeGif, encodeGifFallback, encodeGifStill } from "./gif.ts";
 import { decodeBmp } from "./bmp-decode.ts";
 import { encodeJpeg } from "./jpeg.ts";
@@ -27,49 +27,12 @@ const utf8 = new TextEncoder();
 export type OutputFormatId = "png" | "webp" | "jpeg" | "gif" | "bmp" | "tiff" | "svg" | "kitty" | "braille" | "ascii";
 
 /** Export options as a recipe holds them. */
-export type ExportOptions = ResolvedRecipe["export"];
+type ExportOptions = ResolvedRecipe["export"];
 
 /** Options that come from the environment in the CLI rather than from the recipe. */
-export interface EncodeEnvironment {
+interface EncodeEnvironment {
   /** Wrap Kitty graphics escapes in tmux DCS passthrough (the CLI sets this inside tmux). */
   tmuxPassthrough?: boolean;
-}
-
-/** output.rs OutputFormat::infer_from_path, by file name or extension. */
-export function formatFromPath(path: string): OutputFormatId {
-  const dot = path.lastIndexOf(".");
-  const ext = dot < 0 ? "" : path.slice(dot + 1).toLowerCase();
-  switch (ext) {
-    case "webp":
-      return "webp";
-    case "jpg":
-    case "jpeg":
-      return "jpeg";
-    case "gif":
-      return "gif";
-    case "bmp":
-      return "bmp";
-    case "tif":
-    case "tiff":
-      return "tiff";
-    case "svg":
-      return "svg";
-    case "kitty":
-      return "kitty";
-    case "braille":
-      return "braille";
-    case "txt":
-    case "asc":
-    case "ascii":
-      return "ascii";
-    default:
-      return "png";
-  }
-}
-
-/** Whether a format writes UTF-8 text or terminal escapes rather than an image file. */
-export function isTextFormat(format: OutputFormatId): boolean {
-  return format === "svg" || format === "kitty" || format === "braille" || format === "ascii";
 }
 
 /** output.rs encode_image: the bytes dith writes for img in format. */
@@ -101,7 +64,7 @@ export function encodeImage(img: Image, format: OutputFormatId, options: ExportO
 }
 
 /** Image container formats dith decodes. */
-export type ImageFormatId = "png" | "jpeg" | "gif" | "webp" | "bmp" | "tiff";
+type ImageFormatId = "png" | "jpeg" | "gif" | "webp" | "bmp" | "tiff";
 
 /** The container format of encoded image bytes, by magic number as image::guess_format does. */
 export function sniffImageFormat(bytes: Uint8Array): ImageFormatId | null {

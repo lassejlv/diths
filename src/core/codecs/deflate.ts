@@ -119,13 +119,6 @@ export function zlibCompress(data: Uint8Array, stride = 0, effort: Effort = EFFO
   return w.finish();
 }
 
-/** Raw DEFLATE stream of data. */
-export function deflateRaw(data: Uint8Array, stride = 0, effort: Effort = EFFORT_DEFAULT): Uint8Array {
-  const w = new BitWriter((data.length >> 1) + 64);
-  deflateInto(w, data, stride, effort);
-  return w.finish();
-}
-
 /**
  * Candidate matches at every position, found once and shared by every parse. Tokens pack a
  * match as length | distance << 16 (a literal never appears here). Position p's candidates are

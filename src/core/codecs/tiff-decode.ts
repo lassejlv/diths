@@ -30,13 +30,6 @@ function unsupported(reason: string): never {
   throw new DithError("INVALID_ARGUMENT", "invalid argument 'input': unsupported TIFF (" + reason + ")", SUGGESTION);
 }
 
-/** image's format guess: "II*\0" or "MM\0*" (so BigTIFF is never recognized). */
-export function isTiff(bytes: Uint8Array): boolean {
-  if (bytes.length < 4) return false;
-  const [a, b, c, d] = bytes;
-  return (a === 0x49 && b === 0x49 && c === 0x2a && d === 0) || (a === 0x4d && b === 0x4d && c === 0 && d === 0x2a);
-}
-
 /** Whether a Uint32Array word's low byte comes first on this host (it does on every engine dith targets). */
 const LITTLE_ENDIAN = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1;
 /** RGBA 0, 0, 0, 255 and 255, 255, 255, 255 as words in host byte order. */

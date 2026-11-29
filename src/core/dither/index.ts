@@ -14,8 +14,6 @@ import { riemersmaDither } from "./riemersma.ts";
 import { stochasticDither } from "./stochastic.ts";
 import { thresholdDither } from "./threshold.ts";
 
-export { inkActive } from "../ink.ts";
-
 export function ditherImage(img: Image, palette: Palette, opts: ResolvedRecipe["dither"]): Image {
   const out = runAlgorithm(img, palette, opts);
   applySolidInk(img, out, palette, opts);
@@ -23,7 +21,7 @@ export function ditherImage(img: Image, palette: Palette, opts: ResolvedRecipe["
 }
 
 /** dither_image without solid ink: the recipe's algorithm alone. */
-export function runAlgorithm(img: Image, palette: Palette, opts: ResolvedRecipe["dither"]): Image {
+function runAlgorithm(img: Image, palette: Palette, opts: ResolvedRecipe["dither"]): Image {
   const algorithm = opts.algorithm;
   const kernel = KERNELS[algorithm];
   if (kernel) return diffuseKernel(img, palette, opts, kernel);
@@ -51,12 +49,12 @@ const ROW_INDEPENDENT = new Set([
 ]);
 
 /** Whether every output row depends only on the same input row (ordered screens, ign, random, threshold), so rows can be dithered in bands. */
-export function rowsIndependent(algorithm: string): boolean {
+function rowsIndependent(algorithm: string): boolean {
   return ROW_INDEPENDENT.has(algorithm);
 }
 
 /** Dither `band`, rows `y0..` of a whole image, with a row-independent algorithm: the same pixels as those rows of the whole image's result. */
-export function ditherBand(band: Image, palette: Palette, opts: ResolvedRecipe["dither"], y0: number): Image {
+function ditherBand(band: Image, palette: Palette, opts: ResolvedRecipe["dither"], y0: number): Image {
   const algorithm = opts.algorithm;
   if (algorithm === "ign" || algorithm === "random") return stochasticDither(band, palette, opts, algorithm === "ign", y0);
   if (algorithm === "threshold") return thresholdDither(band, palette, opts);

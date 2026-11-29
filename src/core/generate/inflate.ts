@@ -4,15 +4,9 @@
  * union, and the surface height follows a circular profile from the outline.
  */
 
-import { invalidAsset } from "../errors.ts";
 import { cos, exp, hypot, powf, powi, sin } from "../math/detmath.ts";
 import { asU32, clamp, f32, round } from "../math/f32.ts";
-import { resizeTriangle } from "../preprocess/resample.ts";
-import type { Image } from "../types.ts";
 import { highlightShoulder, type InflateParams } from "./index.ts";
-
-/** Which channel marks a shape's filled area. */
-export type ShapeChannel = "alpha" | "luminance" | "darkness";
 
 /** InflateShape: one signed distance field per shape and an optional paint (1 = unpainted). */
 export interface InflateShape {
@@ -22,109 +16,9 @@ export interface InflateShape {
   paint: Float32Array | null;
 }
 
-const INV255 = 255;
-const L_R = f32(0.2126);
-const L_G = f32(0.7152);
-const L_B = f32(0.0722);
 const C_0_36 = f32(0.36);
-const INF = f32(1e20);
 const TAU = f32(2 * Math.PI);
 const RADS_PER_DEG = f32(f32(Math.PI) / 180);
-
-/** ShapeChannel::coverage of the RGBA pixel at byte offset \`i\`. */
-function coverage(channel: ShapeChannel, d: Uint8Array, i: number): number {
-  const a = f32(d[i + 3] / INV255);
-  if (channel === "alpha") return a;
-  const luma = f32(f32(f32(f32(L_R * d[i]) + f32(L_G * d[i + 1])) + f32(L_B * d[i + 2])) / INV255);
-  return channel === "luminance" ? f32(luma * a) : f32(f32(1 - luma) * a);
-}
-
-/** distance_to: Euclidean distance from every pixel to the nearest seed (Felzenszwalb's two-pass transform, f32). */
-function distanceTo(seed: Uint8Array, w: number, h: number): Float32Array {
-  const grid = new Float32Array(w * h);
-  for (let i = 0; i < grid.length; i++) grid[i] = seed[i] ? 0 : INF;
-  const m = Math.max(w, h);
-  const line = new Float32Array(m);
-  const out = new Float32Array(m);
-  const v = new Int32Array(m);
-  const z = new Float32Array(m + 1);
-  const pass = (n: number) => {
-    let k = 0;
-    v[0] = 0;
-    z[0] = -INF;
-    z[1] = INF;
-    for (let q = 1; q < n; q++) {
-      let s: number;
-      for (;;) {
-        const p = v[k];
-        s = f32(f32(f32(line[q] + f32(q * q)) - f32(line[p] + f32(p * p))) / f32(2 * (q - p)));
-        if (s <= z[k] && k > 0) k--;
-        else break;
-      }
-      if (s <= z[k]) {
-        v[0] = q;
-        z[0] = -INF;
-        z[1] = INF;
-        k = 0;
-        continue;
-      }
-      k++;
-      v[k] = q;
-      z[k] = s;
-      z[k + 1] = INF;
-    }
-    k = 0;
-    for (let q = 0; q < n; q++) {
-      while (z[k + 1] < q) k++;
-      const p = v[k];
-      const d = q - p;
-      out[q] = f32(f32(d * d) + line[p]);
-    }
-  };
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) line[y] = grid[y * w + x];
-    pass(h);
-    for (let y = 0; y < h; y++) grid[y * w + x] = out[y];
-  }
-  for (let y = 0; y < h; y++) {
-    line.set(grid.subarray(y * w, (y + 1) * w));
-    pass(w);
-    grid.set(out.subarray(0, w), y * w);
-  }
-  for (let i = 0; i < grid.length; i++) grid[i] = Math.sqrt(grid[i]);
-  return grid;
-}
-
-/** signed_distance: negative inside, sub-pixel exact on anti-aliased edges. */
-function signedDistance(cov: Float32Array, w: number, h: number): Float32Array {
-  const inside = new Uint8Array(cov.length);
-  const outside = new Uint8Array(cov.length);
-  for (let i = 0; i < cov.length; i++) {
-    inside[i] = cov[i] >= 0.5 ? 1 : 0;
-    outside[i] = 1 - inside[i];
-  }
-  const toInside = distanceTo(inside, w, h);
-  const toOutside = distanceTo(outside, w, h);
-  const out = new Float32Array(cov.length);
-  for (let i = 0; i < cov.length; i++) {
-    const c = cov[i];
-    const d = inside[i] ? f32(0.5 - toOutside[i]) : f32(toInside[i] - 0.5);
-    out[i] = Math.abs(d) <= 1 && c > 0 && c < 1 ? f32(0.5 - c) : d;
-  }
-  return out;
-}
-
-/** InflateShape::from_images: one distance field per image (all the size of the first). */
-export function shapeFromImages(images: readonly Image[], channel: ShapeChannel): InflateShape {
-  const width = images[0]?.width ?? 1;
-  const height = images[0]?.height ?? 1;
-  const fields = images.map((img) => {
-    const cov = new Float32Array(width * height);
-    for (let p = 0; p < cov.length; p++) cov[p] = coverage(channel, img.data, p * 4);
-    return signedDistance(cov, width, height);
-  });
-  return { width, height, fields, paint: null };
-}
 
 /** InflateShape::default_disc: a centred disc, 36% of the shorter side in radius. */
 export function defaultDisc(width: number, height: number): InflateShape {
@@ -138,31 +32,6 @@ export function defaultDisc(width: number, height: number): InflateShape {
   }
   return { width, height, fields: [field], paint: null };
 }
-
-function atCanvas(img: Image, width: number, height: number): Image {
-  return img.width === width && img.height === height ? img : resizeTriangle(img, width, height);
-}
-
-/**
- * InflateShape::load with the files already decoded by the host: shapes and paint are stretched to
- * the canvas (Triangle filter) unless they match it. SVG shapes (one image per top-level element)
- * come rasterized by the host.
- */
-export function loadInflateShape(shapes: readonly Image[], channel: ShapeChannel, paint: Image | null, width: number, height: number, firstPath = ""): InflateShape {
-  if (!shapes.length) throw invalidAsset("shape", firstPath, "holds no filled shapes");
-  const shape = shapeFromImages(
-    shapes.map((s) => atCanvas(s, width, height)),
-    channel,
-  );
-  if (paint) {
-    const img = atCanvas(paint, width, height);
-    const out = new Float32Array(width * height);
-    for (let p = 0; p < out.length; p++) out[p] = f32(1 - coverage("darkness", img.data, p * 4));
-    shape.paint = out;
-  }
-  return shape;
-}
-
 
 function smoothMin(a: number, b: number, k: number): number {
   const lo = a < b ? a : b;

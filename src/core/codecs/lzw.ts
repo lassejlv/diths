@@ -25,7 +25,7 @@ const KEEP_BIAS = 1075;
 const WEEZL_SHORT = 16;
 
 /** Palette indices of one frame in row order, ready for `lzwCompress` (Rust's `Indices`). */
-export interface GifIndices {
+interface GifIndices {
   pixels: Uint8Array;
   /**
    * Empty, or one flag per pixel: nonzero where the pixel may also be written as `transparent`
@@ -36,7 +36,7 @@ export interface GifIndices {
 }
 
 /** A compressed image: the minimum code size and the packed code stream (without sub-blocks). */
-export interface GifLzw {
+interface GifLzw {
   minCodeSize: number;
   lzw: Uint8Array;
 }
@@ -433,7 +433,7 @@ export function weezlCompress(data: Uint8Array, minSize: number): Uint8Array {
 
 /** What `LzwDecoder.advance` reports (weezl's `LzwStatus`); an invalid code throws instead. */
 export const LZW_OK = 0;
-export const LZW_DONE = 1;
+const LZW_DONE = 1;
 export const LZW_NO_PROGRESS = 2;
 
 const BURST = 6;

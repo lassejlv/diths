@@ -14,10 +14,10 @@ import type { OverlayOptions, ResolvedRecipe } from "./types.ts";
 type Partial2<T> = { [K in keyof T]?: T[K] extends object ? Partial<T[K]> : T[K] };
 
 /** Overlay settings when nothing is set (OverlayOptions::default; such recipes omit "overlay"). */
-export const OVERLAY_OFF: OverlayOptions = { layers: [], color: null, alpha: "threshold" };
+const OVERLAY_OFF: OverlayOptions = { layers: [], color: null, alpha: "threshold" };
 
 /** True when `overlay` is absent or equal to the default (OverlayOptions::is_off). */
-export function overlayIsOff(overlay: OverlayOptions | undefined): boolean {
+function overlayIsOff(overlay: OverlayOptions | undefined): boolean {
   return !overlay || (overlay.layers.length === 0 && overlay.color == null && overlay.alpha === "threshold");
 }
 
@@ -130,11 +130,8 @@ const recipeDe: De<Record<string, unknown>> = deStruct(
   { defaults: () => ({ ...structuredClone(DEFAULT_RECIPE), overlay: structuredClone(OVERLAY_OFF) }) as unknown as Record<string, unknown> },
 );
 
-/** The recipe deserializer, for structures that embed a recipe (saved presets). */
-export const RECIPE_DE: De<Record<string, unknown>> = recipeDe;
-
 /** A deserialized recipe record as the pipeline holds it (no ink keys when off, no overlay when off). */
-export function recipeFromRecord(record: Record<string, unknown>): ResolvedRecipe {
+function recipeFromRecord(record: Record<string, unknown>): ResolvedRecipe {
   const recipe = record as unknown as ResolvedRecipe;
   for (const k of ["ink_below", "paper_above", "ink_lines"] as const) if (recipe.dither[k] == null) delete recipe.dither[k];
   if (overlayIsOff(recipe.overlay)) delete recipe.overlay;
@@ -142,7 +139,7 @@ export function recipeFromRecord(record: Record<string, unknown>): ResolvedRecip
 }
 
 function recipeJsonError(err: unknown): DithError {
-  return new DithError("INVALID_RECIPE_JSON", "failed to parse JSON recipe: " + (err as Error).message, "Run `dith capabilities` to inspect valid parameter names and value ranges.", undefined, { cause: err });
+  return new DithError("INVALID_RECIPE_JSON", "failed to parse JSON recipe: " + (err as Error).message, "Pass a recipe as result.recipe gives it; recipe() shows a complete one.", undefined, { cause: err });
 }
 
 /**
@@ -158,15 +155,10 @@ export function parseRecipeJson(text: string | Uint8Array): ResolvedRecipe {
   }
 }
 
-/** A recipe given as an object (the JS API's `recipe` option): read as its JSON, like the CLI reads a file. */
-export function recipeFromValue(value: unknown): ResolvedRecipe {
-  return typeof value === "string" || value instanceof Uint8Array ? parseRecipeJson(value) : parseRecipeJson(JSON.stringify(value));
-}
-
 // ---- writing ----
 
 /** Keys of recipe fields that are f32 in Rust (every other recipe number is an integer). */
-export const RECIPE_FLOATS: Readonly<Record<string, NumberKind>> = {
+const RECIPE_FLOATS: Readonly<Record<string, NumberKind>> = {
   strength: "f32",
   bias: "f32",
   noise: "f32",
@@ -183,7 +175,7 @@ export const RECIPE_FLOATS: Readonly<Record<string, NumberKind>> = {
 };
 
 /** A recipe as a plain object with Rust's field order (what serde serializes). */
-export function recipeRecord(recipe: ResolvedRecipe): Record<string, unknown> {
+function recipeRecord(recipe: ResolvedRecipe): Record<string, unknown> {
   const d = recipe.dither;
   const p = recipe.preprocess;
   const e = recipe.export;
@@ -231,7 +223,7 @@ export function recipeRecord(recipe: ResolvedRecipe): Record<string, unknown> {
 }
 
 /** `serde_json::to_string_pretty(&recipe)` (or `to_string` with `pretty: false`). */
-export function recipeToJson(recipe: ResolvedRecipe, pretty = true): string {
+function recipeToJson(recipe: ResolvedRecipe, pretty = true): string {
   return toJson(recipeRecord(recipe), RECIPE_FLOATS, pretty);
 }
 

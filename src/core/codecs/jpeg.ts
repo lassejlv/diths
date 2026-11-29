@@ -606,7 +606,7 @@ class JpegBitWriter {
  * quantized coefficients are untouched. Undefined for streams it does not handle or when the
  * rewrite is not smaller.
  */
-export function jpegWithOptimalHuffman(jpeg: Uint8Array): Uint8Array | undefined {
+function jpegWithOptimalHuffman(jpeg: Uint8Array): Uint8Array | undefined {
   const len = jpeg.length;
   if (len < 4 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[len - 2] !== 0xff || jpeg[len - 1] !== 0xd9) return undefined;
   const kept: [number, Uint8Array][] = [];

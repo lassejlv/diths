@@ -63,7 +63,7 @@ export function invalid(field: string, reason: string, validValues?: readonly st
   return new DithError(
     "INVALID_ARGUMENT",
     `invalid argument '${field}': ${reason}`,
-    suggestion ?? (validValues ? `Use one of: ${validValues.join(", ")}.` : "Run `dith capabilities` to inspect valid parameter names and value ranges."),
+    suggestion ?? (validValues ? `Use one of: ${validValues.join(", ")}.` : "Check the value against the option's documented type and range."),
     validValues ? [...validValues] : undefined,
     cause === undefined ? undefined : { cause },
   );

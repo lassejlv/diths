@@ -1545,13 +1545,6 @@ function blocksplitAttempt(w: BitWriter, finalBlock: boolean, arr: Uint8Array, i
   addLz77BlockAutoType(w, finalBlock, arr, lz77, lastBlock, lz77.size, h, h2);
 }
 
-/** Raw DEFLATE stream of data, as zopfli::compress(Options::default(), Format::Deflate, data). */
-export function zopfliDeflate(data: Uint8Array): Uint8Array {
-  const w = new BitWriter((data.length >> 1) + 64);
-  blocksplitAttempt(w, true, data, 0, data.length);
-  return w.finish();
-}
-
 /** zlib stream of data, as zopfli::compress(Options::default(), Format::Zlib, data). */
 export function zopfliZlib(data: Uint8Array): Uint8Array {
   const w = new BitWriter((data.length >> 1) + 64);

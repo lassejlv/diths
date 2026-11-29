@@ -20,7 +20,7 @@ const RADIUS_BIAS_SHIFT = 6;
 const PRIMES = [499, 491, 478, 503];
 
 /** color_quant's `NeuQuant`. Neurons and colour-map entries are stored r, g, b, a with stride 4. */
-export class NeuQuant {
+class NeuQuant {
   readonly netsize: number;
   private readonly samplefac: number;
   private readonly network: Float64Array;

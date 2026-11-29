@@ -176,6 +176,15 @@ describe("errors", () => {
     expect((await fails(dither(png, { colors: "#12,#fff" }))).code).toBe("INVALID_HEX_COLOR");
     expect((await fails(dither(png, { recipe: "{ nope" }))).code).toBe("INVALID_RECIPE_JSON");
   });
+  test("wrong types and out-of-range values name the option as passed", async () => {
+    for (const [options, name] of [[{ pixelSize: "3" }, "pixelSize"], [{ maxDim: -5 }, "maxDim"], [{ strength: Number.NaN }, "strength"], [{ pixelSize: 0 }, "pixelSize"], [{ autoPalette: 1 }, "autoPalette"]] as const) {
+      const err = await fails(dither(png, options as never));
+      expect([err.code, err.message.includes(`'${name}'`)]).toEqual(["INVALID_ARGUMENT", true]);
+    }
+    expect((await fails(generate("sphere", { canvasWidth: 0 }))).message).toContain("'canvasWidth'");
+    expect((await fails(dither(png, { recipe: { dither: { seed: 1n } } } as never))).message).toContain("'seed'");
+    expect((await dither(png, null as never)).width).toBeGreaterThan(0);
+  });
   test("null and undefined inputs name the likely DOM query mistake and list the accepted kinds", async () => {
     for (const [value, word] of [[null, "null"], [undefined, "undefined"]] as const) {
       const err = await fails(dither(value as never));

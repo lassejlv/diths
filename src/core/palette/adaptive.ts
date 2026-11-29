@@ -25,7 +25,7 @@ export function extractAdaptivePalette(img: Image, count: number, seed: number |
  * extract_adaptive_palette_from_frames: one shared `count`-colour palette across animation frames,
  * sampling every pixel whose index across all frames is a multiple of the stride.
  */
-export function extractAdaptivePaletteFromFrames(frames: readonly Image[], count: number, seed: number | bigint): Palette {
+function extractAdaptivePaletteFromFrames(frames: readonly Image[], count: number, seed: number | bigint): Palette {
   if (count < 2) throw tooFewColors(count);
 
   let total = 0;

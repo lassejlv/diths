@@ -14,7 +14,7 @@ import * as engine from "./engine.ts";
 import { invalid, toDithError } from "./errors.ts";
 import { GENERATORS, type DitherOptions, type GenerateOptions, type Generator, type Preset } from "./generated.ts";
 import { toPixels } from "./input.ts";
-import { buildGenerate, buildRecipe, checkDitherOptions } from "./options.ts";
+import { apiError, buildGenerate, buildRecipe, checkDitherOptions } from "./options.ts";
 import { DitherResult } from "./result.ts";
 import type { AlgorithmInfo, DithInfo, GeneratorInfo, Input, PaletteInfo, PresetInfo, Recipe } from "./types.ts";
 
@@ -40,7 +40,7 @@ function call<T>(fn: () => T): T {
   try {
     return fn();
   } catch (err) {
-    throw toDithError(err);
+    throw apiError(toDithError(err));
   }
 }
 
@@ -59,7 +59,7 @@ function call<T>(fn: () => T): T {
  * @throws {DithError} for unreadable input, unknown options or out-of-range values.
  */
 export async function dither(input: Input, options: DitherOptions | Preset = {}): Promise<DitherResult> {
-  const opts: DitherOptions = typeof options === "string" ? { preset: options } : options;
+  const opts: DitherOptions = typeof options === "string" ? { preset: options } : (options ?? {});
   checkDitherOptions(opts);
   const recipe = call(() => buildRecipe(opts, false));
   const pixels = await toPixels(input);
@@ -80,7 +80,7 @@ export async function dither(input: Input, options: DitherOptions | Preset = {})
  */
 export async function generate(kind: Generator, options: GenerateOptions = {}): Promise<DitherResult> {
   if (!GENERATORS.includes(kind)) throw invalid("pattern", "unknown generator '" + String(kind) + "'", GENERATORS);
-  const { recipe, source } = call(() => buildGenerate(kind, options));
+  const { recipe, source } = call(() => buildGenerate(kind, options ?? {}));
   return new DitherResult(
     call(() => engine.generate(source, recipe)),
     recipe,
@@ -92,7 +92,7 @@ export async function generate(kind: Generator, options: GenerateOptions = {}): 
  * Save it as JSON and pass it back as `{ recipe }` to replay the look.
  */
 export async function recipe(options: DitherOptions | Preset = {}): Promise<Recipe> {
-  const opts: DitherOptions = typeof options === "string" ? { preset: options } : options;
+  const opts: DitherOptions = typeof options === "string" ? { preset: options } : (options ?? {});
   checkDitherOptions(opts);
   return call(() => buildRecipe(opts, false));
 }

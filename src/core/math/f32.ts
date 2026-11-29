@@ -163,11 +163,6 @@ export function displayF32(x: number): string {
   return display(x, true);
 }
 
-/** An f64 the way Rust's `Display` prints it. */
-export function displayF64(x: number): string {
-  return display(x, false);
-}
-
 function json(x: number, single: boolean): string {
   if (!Number.isFinite(x)) return "null";
   if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
@@ -188,12 +183,4 @@ export function jsonF32(x: number): string {
 /** An f64 as serde_json 1.0.154 writes it (zmij): fixed notation for exponents -5..=15. */
 export function jsonF64(x: number): string {
   return json(x, false);
-}
-
-/**
- * An f32 as JSON readers see it after serde_json printed it: its shortest decimal parsed as an f64
- * (0.15f32 becomes 0.15, not 0.15000000596046448). Reports and recipes hold f32 fields this way.
- */
-export function f32ToJsonNumber(x: number): number {
-  return Number.isFinite(x) ? Number(jsonF32(x)) : x;
 }

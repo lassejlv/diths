@@ -10,8 +10,6 @@ import { displayF32, f32 } from "./math/f32.ts";
 import { extractAdaptivePalette } from "./palette/adaptive.ts";
 import { Palette } from "./palette/palette.ts";
 import { applyOverlays } from "./overlay.ts";
-import { ditherImageParallel, prepareParallel } from "./parallel/index.ts";
-import type { WorkerPool } from "./parallel/pool.ts";
 import { finalizeImage, prepare, type PreparedImage } from "./preprocess/index.ts";
 import type { ColorUsage, Image, ResolvedRecipe } from "./types.ts";
 
@@ -26,7 +24,7 @@ export interface PipelineOutput {
 }
 
 /** Files a recipe names, read by the caller (the core never touches the file system). */
-export interface PipelineAssets {
+interface PipelineAssets {
   /** Text of the palette file a `{ mode: "file" }` recipe names: UTF-8, keeping any BOM. */
   paletteFile?: string;
   /** The decoded image of each `recipe.overlay.layers` entry, in order (SVG layers rasterized by the host). */
@@ -36,7 +34,7 @@ export interface PipelineAssets {
 const C = { s: f32(1.5), b: f32(0.5), g0: f32(0.1) };
 
 /** DitherRecipe::validate, with the CLI's field names and wording. */
-export function validateRecipe(recipe: ResolvedRecipe): void {
+function validateRecipe(recipe: ResolvedRecipe): void {
   const range = (field: string, value: number, lo: number, hi: number, label: string) => {
     if (!(value >= lo && value <= hi)) throw validation(field, `must be in ${label} (got ${displayF32(value)})`);
   };
@@ -61,7 +59,7 @@ export function validateRecipe(recipe: ResolvedRecipe): void {
 }
 
 /** DitherRecipe::resolve_palette for the prepared image `img` (adaptive palettes are extracted from it). */
-export function resolvePalette(recipe: ResolvedRecipe, img?: Image, assets?: PipelineAssets): Palette {
+function resolvePalette(recipe: ResolvedRecipe, img?: Image, assets?: PipelineAssets): Palette {
   const spec = recipe.palette;
   switch (spec.mode) {
     case "builtin":
@@ -85,14 +83,6 @@ export function runPipeline(src: Image, recipe: ResolvedRecipe, assets?: Pipelin
   const prepared = prepare(src, recipe.preprocess);
   const palette = resolvePalette(recipe, prepared.working, assets);
   return endPipeline(src, recipe, prepared, palette, ditherImage(prepared.working, palette, recipe.dither), assets);
-}
-
-/** runPipeline with prepare's stages and row-independent dithers split across `pool`'s workers (see parallel/index.ts); the same output. */
-export async function runPipelineParallel(src: Image, recipe: ResolvedRecipe, pool: WorkerPool | undefined, assets?: PipelineAssets): Promise<PipelineOutput> {
-  validateRecipe(recipe);
-  const prepared = await prepareParallel(src, recipe.preprocess, pool);
-  const palette = resolvePalette(recipe, prepared.working, assets);
-  return endPipeline(src, recipe, prepared, palette, await ditherImageParallel(prepared.working, palette, recipe.dither, pool), assets);
 }
 
 /** The pipeline after the dither: finalize, overlays, histogram. */
@@ -142,7 +132,7 @@ function insertKey(table: CountTable, key: number, count: number): CountTable {
 }
 
 /** output.rs color_histogram: opaque-pixel counts per colour, most used first, ties by hex. */
-export function colorHistogram(img: Image): ColorUsage[] {
+function colorHistogram(img: Image): ColorUsage[] {
   const px = img.data;
   // Keys are a pixel's bytes r | g << 8 | b << 16, plus one; the last key's slot is remembered.
   let table: CountTable = { keys: new Int32Array(512), counts: new Float64Array(512), used: 0 };

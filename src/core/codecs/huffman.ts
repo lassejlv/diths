@@ -5,7 +5,7 @@
  */
 
 /** Fractional bits of the fixed-point costs. */
-export const COST_SHIFT = 8;
+const COST_SHIFT = 8;
 /** One bit in fixed-point cost units. */
 export const ONE_BIT: number = 1 << COST_SHIFT;
 
@@ -34,7 +34,7 @@ export function ilog2(value: number): number {
 }
 
 /** log2(value) in 1/256 bit units (0 below 2). */
-export function log2Q8(value: number): number {
+function log2Q8(value: number): number {
   if (value < 2) return 0;
   const high = ilog2(value);
   const mantissa = high >= 8 ? Math.floor(value / 2 ** (high - 8)) : value << (8 - high);

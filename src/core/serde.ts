@@ -55,10 +55,10 @@ const I32_MAX = 2147483647;
 const POW10: number[] = Array.from({ length: 309 }, (_, k) => Number("1e" + k));
 
 /** A parsed JSON number, as serde_json's ParserNumber. */
-export type JsonNumber = { kind: "u64"; value: bigint } | { kind: "i64"; value: bigint } | { kind: "f64"; value: number };
+type JsonNumber = { kind: "u64"; value: bigint } | { kind: "i64"; value: bigint } | { kind: "f64"; value: number };
 
 /** Something serde reports as unexpected: `invalid type: <unexpected>, expected <what>`. */
-export type Unexpected = { kind: "bool"; value: boolean } | { kind: "unsigned" | "signed"; value: bigint } | { kind: "float"; value: number } | { kind: "str"; value: string } | { kind: "unit" | "seq" | "map" };
+type Unexpected = { kind: "bool"; value: boolean } | { kind: "unsigned" | "signed"; value: bigint } | { kind: "float"; value: number } | { kind: "str"; value: string } | { kind: "unit" | "seq" | "map" };
 
 /** Rust's `{:?}` of a str. */
 function debugStr(s: string): string {
@@ -97,11 +97,11 @@ function unexpected(u: Unexpected): string {
   }
 }
 
-export function invalidType(u: Unexpected, expected: string): SerdeError {
+function invalidType(u: Unexpected, expected: string): SerdeError {
   return new SerdeError(`invalid type: ${unexpected(u)}, expected ${expected}`);
 }
 
-export function invalidValue(u: Unexpected, expected: string): SerdeError {
+function invalidValue(u: Unexpected, expected: string): SerdeError {
   return new SerdeError(`invalid value: ${unexpected(u)}, expected ${expected}`);
 }
 
@@ -111,19 +111,19 @@ function oneOf(names: readonly string[]): string {
   return q.length === 1 ? q[0] : q.length === 2 ? `${q[0]} or ${q[1]}` : "one of " + q.join(", ");
 }
 
-export function unknownVariant(name: string, variants: readonly string[]): SerdeError {
+function unknownVariant(name: string, variants: readonly string[]): SerdeError {
   return new SerdeError(variants.length ? `unknown variant \`${name}\`, expected ${oneOf(variants)}` : `unknown variant \`${name}\`, there are no variants`);
 }
 
-export function missingField(name: string): SerdeError {
+function missingField(name: string): SerdeError {
   return new SerdeError(`missing field \`${name}\``);
 }
 
-export function duplicateField(name: string): SerdeError {
+function duplicateField(name: string): SerdeError {
   return new SerdeError(`duplicate field \`${name}\``);
 }
 
-export function invalidLength(len: number, expected: string): SerdeError {
+function invalidLength(len: number, expected: string): SerdeError {
   return new SerdeError(`invalid length ${len}, expected ${expected}`);
 }
 
@@ -134,7 +134,7 @@ function numberUnexpected(n: JsonNumber): Unexpected {
 const decoder = new TextDecoder("utf-8", { fatal: false });
 
 /** serde_json's `Deserializer<StrRead>`: bytes, an index, and its error conventions. */
-export class JsonReader {
+class JsonReader {
   readonly bytes: Uint8Array;
   index = 0;
 
@@ -588,7 +588,7 @@ export class JsonReader {
 // ---- typed deserializers (what #[derive(Deserialize)] generates) ----
 
 /** serde's buffered `Content`, for flattened and out-of-order fields. */
-export type Content = { kind: "unit" } | { kind: "bool"; value: boolean } | JsonNumber | { kind: "str"; value: string } | { kind: "seq"; value: Content[] } | { kind: "map"; value: [Content, Content][] };
+type Content = { kind: "unit" } | { kind: "bool"; value: boolean } | JsonNumber | { kind: "str"; value: string } | { kind: "seq"; value: Content[] } | { kind: "map"; value: [Content, Content][] };
 
 function contentUnexpected(c: Content): Unexpected {
   switch (c.kind) {
@@ -624,7 +624,7 @@ function positioned<T>(r: JsonReader, body: () => T): T {
 }
 
 /** deserialize_any into Content. */
-export function readContent(r: JsonReader): Content {
+function readContent(r: JsonReader): Content {
   const c = r.ws();
   if (c < 0) throw r.peekError(EOF_VALUE);
   return positioned(r, (): Content => {
@@ -906,12 +906,12 @@ export function deArray2<T>(inner: De<T>): De<[T, T]> {
 }
 
 /** One struct field: its deserializer and, for #[serde(default)] fields, the default. */
-export interface Field {
+interface Field {
   de: De<unknown>;
   default?: () => unknown;
 }
 
-export interface StructOptions {
+interface StructOptions {
   /** #[serde(default)] on the struct: missing fields come from this value. */
   defaults?: () => Record<string, unknown>;
   /** A #[serde(flatten)] field: unknown keys are buffered and handed to it after the map. */

@@ -19,7 +19,7 @@ export interface DrawOptions {
 }
 
 /** RGBA pixels as drawTo reads them. */
-export interface DrawablePixels {
+interface DrawablePixels {
   width: number;
   height: number;
   data: Uint8Array | Uint8ClampedArray;
@@ -30,7 +30,7 @@ function isContext(target: DrawTarget): target is CanvasRenderingContext2D | Off
 }
 
 /** Nearest-neighbour upscale of RGBA pixels by a whole number. */
-export function scalePixels(img: DrawablePixels, scale: number): Uint8ClampedArray {
+function scalePixels(img: DrawablePixels, scale: number): Uint8ClampedArray {
   const { width, height, data } = img;
   const src = new Uint32Array(data.buffer, data.byteOffset, width * height);
   const outWidth = width * scale;
