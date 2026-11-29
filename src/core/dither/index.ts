@@ -1,6 +1,6 @@
 /**
  * dither.rs dither_image: run the recipe's algorithm, then solid ink. Each algorithm lives in its
- * own module; unported ones throw notPorted so the parity harness can skip their cases.
+ * own module; unported ones throw notPorted.
  */
 
 import { notPorted } from "../errors.ts";

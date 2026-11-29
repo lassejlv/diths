@@ -1,4 +1,4 @@
-// Shared by every runtime's tests: the frozen fixtures.json: input images and the SHA-256 of what the v0.8.1 reference implementation wrote for each case.
+// Shared by every runtime's tests: the frozen fixtures.json: input images and the SHA-256 of the expected output for each case.
 import fixtures from "./fixtures/fixtures.json" with { type: "json" };
 
 export interface Case {

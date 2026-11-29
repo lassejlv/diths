@@ -4,7 +4,7 @@
  * into_rgba8 adds opaque alpha. This ports zune-jpeg's scalar path: baseline and progressive
  * Huffman, restart intervals, the integer IDCTs (8x8, 4x4, DC-only), its upsamplers (horizontal,
  * vertical, both, generic) and the 14-bit YCbCr, CMYK and YCCK conversions. zune's AVX2 path gives
- * the same bytes as its scalar path on every oracle fixture (and on 2,300 synthetic, multi-scan and
+ * the same bytes as its scalar path on every fixture (and on 2,300 synthetic, multi-scan and
  * corrupted files), so the scalar path is the reference.
  *
  * The structure follows zune on purpose (its 64-bit bit buffer, marker handling, how rows carry

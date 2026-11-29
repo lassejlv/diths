@@ -20,7 +20,7 @@ import { VERSION } from "./version.ts";
 
 /** Formats result.encode() writes. */
 export const FORMATS: readonly string[] = ["png", "svg", "gif", "webp", "jpeg", "bmp", "tiff"];
-/** Encoded formats the engine decodes itself, exactly as the reference implementation does. */
+/** Encoded formats the engine decodes itself. */
 export const DECODERS: readonly string[] = ["png", "jpeg", "gif", "webp", "bmp", "tiff"];
 /** Largest generated canvas a side. */
 const MAX_CANVAS = 16_384;

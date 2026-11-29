@@ -66,7 +66,7 @@ try {
 
 ## Options
 
-Options are camelCase names: `pixelSize: 3`, `serpentine: false`, and `colors: "#111,#eee"` or `colors: ["#111", "#eee"]`. They layer in a fixed order: `recipe` first, then `preset`, which replaces it, then every other option on top. Every option is typed, with its range and default in the editor; presets, palettes, algorithms and generators are string unions. This table and the types are generated from `oracle/capabilities.json` by `bun run gen`.
+Options are camelCase names: `pixelSize: 3`, `serpentine: false`, and `colors: "#111,#eee"` or `colors: ["#111", "#eee"]`. They layer in a fixed order: `recipe` first, then `preset`, which replaces it, then every other option on top. Every option is typed, with its range and default in the editor; presets, palettes, algorithms and generators are string unions.
 
 <!-- options:start -->
 | Option | Type | Recipe field | Range | Default |
@@ -168,14 +168,12 @@ The decoders are plain TypeScript, so an encoded image decodes to the same pixel
 
 ```bash
 bun install
-bun run gen        # regenerate src/generated.ts, src/core/catalog.ts and the options tables from oracle/capabilities.json
 bun run build      # tsdown: dist/ (ESM and .d.ts)
 bun run typecheck && bun run lint
 bun run test && bun run test:bun && bun run test:deno && bun run test:workers && bun run test:cdn
-bun run parity     # the TypeScript core against the frozen v0.8.1 oracle
 ```
 
-The tests compare every runtime's output with SHA-256 hashes (`test/fixtures/fixtures.json`, frozen) of what the v0.8.1 reference implementation wrote for the same cases, so a pass means byte-identical output across runtimes and with that reference. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which the reference computed with its own deterministic `detmath` and the TypeScript core ports bit for bit.
+The tests compare every runtime's output with SHA-256 hashes (`test/fixtures/fixtures.json`, frozen) of the expected output for each case, so a pass means byte-identical output across runtimes. They include the paths that use `powf`, `exp`, `sin` and `cos` (gamma, saturation, grayscale, blur, resizing, adaptive palettes, Ostromoukhov and the curved generators), which the core computes with its own deterministic `detmath`, so results do not depend on the platform's math library.
 
 ## Publish
 
