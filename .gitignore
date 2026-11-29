@@ -1,6 +1,4 @@
-node_modules/
-dist/
-.vitest/
-*.tgz
-deno.lock
+/target
 .DS_Store
+/bench-corpus
+/examples/cat-icon/out/
