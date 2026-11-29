@@ -96,9 +96,9 @@ export interface DitherOptions {
 
 /** Options for `generate()`: the dither options plus the canvas and pattern options. */
 export interface GenerateOptions extends DitherOptions {
-  /** Canvas width in pixels. `width` wins when set. Default `640`. generator `width`. */
+  /** Canvas width in pixels; `width` does the same, and setting both is an error. Default `640`. generator `width`. */
   canvasWidth?: number;
-  /** Canvas height in pixels. `height` wins when set. Default `480`. generator `height`. */
+  /** Canvas height in pixels; `height` does the same, and setting both is an error. Default `480`. generator `height`. */
   canvasHeight?: number;
   /** Direction or light angle in degrees. Default `135`. generator `angle`. */
   angle?: number;

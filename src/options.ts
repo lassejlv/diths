@@ -110,6 +110,11 @@ export function buildGenerate(pattern: string, options: GenerateOptions): { reci
     if (!field) ditherOptions[name] = value;
     else set(source, field, name === "stops" ? rgbList(value as string | string[]) : value);
   }
+  for (const [size, canvas] of [["width", "canvasWidth"], ["height", "canvasHeight"]] as const) {
+    if (options[size] !== undefined && options[canvas] !== undefined) {
+      throw invalid(size, `${size} and ${canvas} both set the canvas size in generate()`, undefined, `Pass only ${canvas}.`);
+    }
+  }
   const recipe = buildRecipe(ditherOptions as DitherOptions, true);
   const pre = recipe.preprocess ?? {};
   source.width = pre.width ?? source.width ?? 640;

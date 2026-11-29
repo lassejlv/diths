@@ -41,6 +41,25 @@ The same input and options give the same pixels and the same file bytes everywhe
 
 [llms.txt](llms.txt) has the whole API on one page for agents.
 
+### Off the main thread
+
+Dithering a large photo takes a moment, and on the main thread the page waits for it. Run diths in a Web Worker instead:
+
+```js
+// dither.worker.js
+import { serveWorker } from "diths";
+serveWorker();
+```
+
+```js
+import { connectWorker } from "diths";
+
+const worker = connectWorker(new Worker(new URL("./dither.worker.js", import.meta.url), { type: "module" }));
+const out = await worker.dither(document.querySelector("img"), "manga");
+```
+
+`worker.dither` and `worker.generate` take the same arguments and give the same results as `dither` and `generate`. Image elements and canvases are read on the page, then the work happens in the worker.
+
 ## API
 
 | Call | Returns |
@@ -49,6 +68,7 @@ The same input and options give the same pixels and the same file bytes everywhe
 | `generate(kind, options?)` | `Promise<DitherResult>`: a procedural image (`sphere`, `mesh`, `noise`, ...), dithered. |
 | `recipe(options?)` | `Promise<Recipe>`: the complete recipe the options resolve to. |
 | `presets()`, `palettes()`, `algorithms()`, `generators()` | The built-in catalogs. |
+| `connectWorker(worker)`, `serveWorker()` | Run `dither` and `generate` in a Web Worker. See [Off the main thread](#off-the-main-thread). |
 
 ### Inputs
 
@@ -185,7 +205,7 @@ bun run typecheck && bun run lint
 bun run test && bun run test:bun && bun run test:deno && bun run test:workers && bun run test:cdn
 ```
 
-The tests compare each runtime's output with frozen SHA-256 hashes in `test/fixtures/fixtures.json`, so a pass means byte-identical output across runtimes. Releases are described in [RELEASING.md](RELEASING.md).
+The tests compare each runtime's output with frozen SHA-256 hashes in `test/fixtures/fixtures.json`, so a pass means byte-identical output across runtimes. [src/core/README.md](src/core/README.md) covers where the engine came from, and [RELEASING.md](RELEASING.md) covers releases.
 
 ## License
 

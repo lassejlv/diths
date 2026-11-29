@@ -1,5 +1,5 @@
 // Deno: the fixture cases plus file-path input, run with `deno run --no-lock --allow-read --allow-write --allow-env test/deno.ts`.
-import { dither, generate, init, type Generator } from "../dist/index.js";
+import { connectWorker, dither, generate, init, type Generator } from "../dist/index.js";
 import { cases, input, sha256 } from "./fixtures.ts";
 
 const info = await init();
@@ -18,5 +18,14 @@ await Deno.remove(path);
 const ok = (await sha256(fromPath.toPNG())) === cases.find((c) => c.id === "jpeg-manga")!.sha256;
 if (!ok) failed++;
 console.log(`${ok ? "ok  " : "FAIL"} file path input`);
-console.log(`deno ${Deno.version.deno}, diths ${info.version} (decoders: ${info.decoders.join(", ")}): ${cases.length + 1 - failed} passed, ${failed} failed`);
+const worker = connectWorker(new Worker(new URL("./dith.worker.js", import.meta.url).href, { type: "module" }));
+for (const c of cases.slice(0, 4)) {
+  const out = c.generate ? await worker.generate(c.generate as Generator, c.options) : await worker.dither(input(c.input!), c.options);
+  const bytes = c.format === "svg" ? out.toSVG() : c.format === "gif" ? out.toGIF() : out.toPNG();
+  const same = (await sha256(bytes)) === c.sha256;
+  if (!same) failed++;
+  console.log(`${same ? "ok  " : "FAIL"} worker ${c.id}`);
+}
+worker.terminate();
+console.log(`deno ${Deno.version.deno}, diths ${info.version} (decoders: ${info.decoders.join(", ")}): ${cases.length + 5 - failed} passed, ${failed} failed`);
 if (failed) Deno.exit(1);

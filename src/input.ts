@@ -97,6 +97,11 @@ async function decode(bytes: Uint8Array): Promise<RgbaPixels> {
   }
 }
 
+/** Whether an input is a browser image source (an element, bitmap, canvas or video frame). */
+export function isDrawable(input: unknown): boolean {
+  return typeof input === "object" && input !== null && DRAWABLE.some((name) => isA(input, name));
+}
+
 /** Turn any supported input into RGBA pixels. */
 export async function toPixels(input: Input): Promise<RgbaPixels> {
   try {

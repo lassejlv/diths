@@ -25,10 +25,27 @@ const full = await recipe({ preset: "gameboy", pixelSize: 3 });  // the resolved
 
 All functions are async. Results are synchronous objects.
 
+## Workers
+
+Keep large images off the main thread: the worker file calls `serveWorker()`, the page wraps the worker with `connectWorker()`. `worker.dither` and `worker.generate` match `dither` and `generate`, results and errors included. `worker.terminate()` stops it.
+
+```js
+// dither.worker.js
+import { serveWorker } from "diths";
+serveWorker();
+```
+
+```js
+import { connectWorker } from "diths";
+
+const worker = connectWorker(new Worker(new URL("./dither.worker.js", import.meta.url), { type: "module" }));
+const out = await worker.dither(document.querySelector("img"), "manga");
+```
+
 ## Inputs
 
 - Pixels: `ImageData`, `{ data, width, height }` (RGBA, 4 bytes per pixel), or a previous result.
-- Encoded PNG, JPEG, GIF or WebP: `Uint8Array`, `ArrayBuffer`, any `ArrayBufferView`, `Blob`, `File`, `Response`.
+- Encoded PNG, JPEG, GIF, WebP, BMP or TIFF: `Uint8Array`, `ArrayBuffer`, any `ArrayBufferView`, `Blob`, `File`, `Response`.
 - A string or `URL`: http(s), data: and blob: URLs are fetched. On Node, Bun and Deno a plain string is a file path (relative to the working directory) and `file:` URLs are read.
 - Browsers only: `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement`, `ImageBitmap`, `OffscreenCanvas`, `VideoFrame`.
 
@@ -109,6 +126,7 @@ Every failure throws `DithError` (`instanceof DithError`): `code`, `message`, `s
 - One build of plain ES modules for every runtime: nothing to load or configure. Bundlers, a plain `<script type="module">`, Node, Bun, Deno and Cloudflare Workers take it as is.
 - Encoded PNG, JPEG, GIF, WebP, BMP and TIFF decode with diths' own decoders, so pixels are the same everywhere, JPEG and alpha included. Browsers fall back to the platform for other formats (SVG, AVIF); elsewhere those fail with `INVALID_ARGUMENT`: decode them yourself and pass pixels.
 - Deno needs read permission for local files.
+- The JPEG, WebP, BMP and TIFF decoders and the generators load the first time they are needed.
 - `init()` is kept for compatibility: it ignores its options and resolves to `{ version, formats, decoders }`.
 
 ## Rules of thumb

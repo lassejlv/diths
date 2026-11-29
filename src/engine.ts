@@ -63,9 +63,50 @@ function recipeJson(value: unknown): string {
   });
 }
 
+/** Recipe fields that are a number or null and have no default to compare with. */
+const NULLABLE_NUMBERS = new Set(["width", "height", "max_dim", "scale", "text_width", "view_cols", "view_rows", "ink_below", "paper_above", "ink_lines"]);
+
+function shown(value: unknown): string {
+  if (typeof value === "string") return `'${value.length > 40 ? `${value.slice(0, 40)}…` : value}'`;
+  if (value === null || Array.isArray(value)) return value === null ? "null" : "an array";
+  return typeof value === "object" ? "an object" : `${typeof value} ${String(value)}`;
+}
+
+/**
+ * Check a recipe object's field types against the defaults, so a wrong type names its field
+ * (`dither.algorithm`) instead of failing in the JSON parser with a line and column. Values are
+ * left to the parser, as are `palette` (whose `value` depends on `mode`) and unknown fields.
+ */
+function checkRecipe(partial: unknown, base: unknown, path = ""): void {
+  const bad = (field: string, expected: string, value: unknown): never => {
+    throw new DithError("INVALID_RECIPE_JSON", `recipe field '${field}' should be ${expected}, got ${shown(value)}`, "Pass a recipe as result.recipe gives it; recipe() shows a complete one.");
+  };
+  if (!isPlainObject(partial)) {
+    if (path === "" && partial !== undefined && partial !== null) bad("recipe", "an object", partial);
+    return;
+  }
+  for (const [key, value] of Object.entries(partial)) {
+    const field = path ? `${path}.${key}` : key;
+    const expected = isPlainObject(base) ? base[key] : undefined;
+    if (value === undefined || field === "palette") continue;
+    if (expected === undefined || expected === null) {
+      if (NULLABLE_NUMBERS.has(key) && value !== null && typeof value !== "number") bad(field, "a number or null", value);
+    } else if (isPlainObject(expected)) {
+      if (!isPlainObject(value)) bad(field, "an object", value);
+      checkRecipe(value, expected, field);
+    } else if (Array.isArray(expected)) {
+      if (!Array.isArray(value)) bad(field, "an array", value);
+    } else if (typeof value !== typeof expected) {
+      bad(field, typeof expected === "boolean" ? "true or false" : `a ${typeof expected}`, value);
+    }
+  }
+}
+
 /** A complete recipe from a partial one: missing fields, nested ones included, take the defaults. */
 function resolve(partial: unknown): ResolvedRecipe {
-  return parseRecipeJson(recipeJson(merge(defaults(), partial ?? {})));
+  const base = defaults();
+  checkRecipe(partial, base);
+  return parseRecipeJson(recipeJson(merge(base, partial ?? {})));
 }
 
 /** The recipe of a built-in preset; procedural drops photo preparation, as `generate()` needs. */

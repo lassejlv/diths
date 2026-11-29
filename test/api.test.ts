@@ -122,11 +122,12 @@ describe("outputs", () => {
 });
 
 describe("generate and catalogs", () => {
-  test("generate draws the canvas size and honours width/height like the CLI", async () => {
+  test("generate takes the canvas size as canvasWidth/canvasHeight or width/height, not both", async () => {
     const a = await generate("sphere", { preset: "risograph", canvasWidth: 120, canvasHeight: 80 });
     expect([a.width, a.height]).toEqual([120, 80]);
-    const b = await generate("sphere", { preset: "risograph", width: 120, height: 80, canvasWidth: 999 });
+    const b = await generate("sphere", { preset: "risograph", width: 120, height: 80 });
     expect(await hash(b)).toBe(await hash(a));
+    await expect(generate("sphere", { width: 120, canvasWidth: 999 })).rejects.toThrow(/canvasWidth/);
   });
   test("catalogs", async () => {
     expect((await presets()).map((p) => p.id)).toContain("manga");
@@ -186,7 +187,8 @@ describe("errors", () => {
       expect([err.code, err.message.includes(`'${name}'`)]).toEqual(["INVALID_ARGUMENT", true]);
     }
     expect((await fails(generate("sphere", { canvasWidth: 0 }))).message).toContain("'canvasWidth'");
-    expect((await fails(dither(png, { recipe: { dither: { seed: 1n } } } as never))).message).toContain("'seed'");
+    expect((await fails(dither(png, { recipe: { dither: { seed: 1n } } } as never))).message).toContain("'dither.seed'");
+    expect((await fails(dither(png, { recipe: { dither: { algorithm: 5 } } } as never))).message).toContain("'dither.algorithm'");
     expect((await dither(png, null as never)).width).toBeGreaterThan(0);
   });
   test("null and undefined inputs name the likely DOM query mistake and list the accepted kinds", async () => {

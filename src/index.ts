@@ -20,6 +20,7 @@ import type { AlgorithmInfo, DithInfo, GeneratorInfo, Input, PaletteInfo, Preset
 
 export { DithError, type DithErrorCode } from "./errors.ts";
 export { DitherResult, type Format, type SvgOptions } from "./result.ts";
+export { connectWorker, serveWorker, type DithWorker } from "./worker.ts";
 export type { DrawOptions, DrawTarget } from "./core/render/canvas.ts";
 export type {
   Algorithm,

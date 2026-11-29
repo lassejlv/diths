@@ -26,6 +26,8 @@ ESM only. In a browser without a bundler: `import { dither } from "./node_module
 | `palettes()` | `Promise<PaletteInfo[]>`: `{ id, name, category, description, tags, colors }`. |
 | `algorithms()` | `Promise<AlgorithmInfo[]>`: `{ id, name, category, description, best_for, supports_serpentine, supports_seed, temporally_stable }`. |
 | `generators()` | `Promise<GeneratorInfo[]>`: `{ id, name, description, best_for, motion }`. |
+| `connectWorker(worker)` | `DithWorker`: `{ dither, generate, terminate }`, the same calls run in a Web Worker whose file calls `serveWorker()`. |
+| `serveWorker()` | Call once in a worker file; answers `connectWorker()` calls. |
 
 `init()` still exists for code written against diths 0.8. It is not needed: nothing has to be loaded, and it ignores its options.
 
@@ -39,7 +41,7 @@ ESM only. In a browser without a bundler: `import { dither } from "./node_module
 | `Uint8Array`, `ArrayBuffer`, any `ArrayBufferView`, `Blob`, `File`, `Response` | Encoded PNG, JPEG, GIF (first frame), WebP, BMP, or TIFF. |
 | URL string or `URL` | `http(s):`, `data:`, and `blob:` URLs are fetched. |
 | File path string or `file:` URL | Node, Bun, and Deno only; relative paths resolve against the working directory. |
-| `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement`, `ImageBitmap`, `OffscreenCanvas`, `VideoFrame` | Browsers only. An `<img>` must have loaded; a video needs a frame. Cross-origin sources need CORS. |
+| `HTMLImageElement`, `HTMLCanvasElement`, `HTMLVideoElement`, `ImageBitmap`, `OffscreenCanvas`, `VideoFrame` | Browsers only. An `<img>` is waited for until it loads; a video needs a frame. Cross-origin sources need CORS. |
 
 Encoded formats outside PNG, JPEG, GIF, WebP, BMP, and TIFF (SVG, AVIF) decode only where the browser can; elsewhere they fail with `INVALID_ARGUMENT`. Decode them yourself and pass pixels.
 
@@ -189,4 +191,5 @@ Recipe field names are snake_case; option names are camelCase. The `recipe` opti
 
 - One build of plain ES modules, no WebAssembly, no runtime dependencies, nothing to configure.
 - The decoders produce the same pixels in every runtime (JPEG and translucent PNG included), so the same bytes in give the same bytes out everywhere.
-- The bundle is about 340 KB minified (about 100 KB brotli). Dither and encode are synchronous CPU work, so in a browser run large images in a web worker to keep the page responsive.
+- The main module is about 510 KB unminified (about 145 KB gzipped); the JPEG, WebP, BMP and TIFF decoders and the generators load the first time they are needed.
+- Dithering is CPU work. In a browser, run large images through `connectWorker()` so the page stays responsive.
