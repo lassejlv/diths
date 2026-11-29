@@ -270,26 +270,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "dith-cli"
+name = "dith"
 version = "0.7.0"
 dependencies = [
  "anyhow",
  "clap",
  "crossterm",
- "dith-core",
- "image",
- "rayon",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "dith-core"
-version = "0.7.0"
-dependencies = [
- "anyhow",
- "clap",
  "flate2",
  "gif",
  "image",

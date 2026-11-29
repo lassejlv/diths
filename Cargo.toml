@@ -1,36 +1,50 @@
-[workspace]
-members = ["crates/*"]
-resolver = "3"
-
-[workspace.package]
+[package]
+name = "dith"
 version = "0.7.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/lassejlv/diths"
 readme = "README.md"
+description = "Agent-friendly CLI tool for crafting beautiful dithered images, vector halftone SVGs, procedural dither art, and visual comparison sheets."
 
-[workspace.dependencies]
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "dith"
+path = "src/main.rs"
+
+[features]
+default = ["svg"]
+svg = ["dep:resvg"]
+
+[dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 crossterm = "0.29"
-dith-core = { path = "crates/dith-core" }
 flate2 = "1"
 gif = "0.14"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 png = "0.18"
 rayon = "1"
-resvg = { version = "0.50", default-features = false }
+resvg = { version = "0.50", default-features = false, optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tempfile = "3"
 thiserror = "2"
 zopfli = { version = "0.8", default-features = false, features = ["std", "zlib"] }
 
-[workspace.lints.rust]
+[dev-dependencies]
+tempfile = "3"
+
+[[bench]]
+name = "pipeline"
+harness = false
+
+[lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"
 
-[workspace.lints.clippy]
+[lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
