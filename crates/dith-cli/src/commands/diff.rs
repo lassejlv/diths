@@ -8,10 +8,11 @@ use clap::Args;
 use image::RgbaImage;
 use serde::Serialize;
 
+use crate::io::write_output_file;
 use dith_core::animate::decode_animated_frames;
 use dith_core::diff::{ImageDiff, changed_mask, diff_from_mask, highlight_changes};
+use dith_core::encode::encode_png_bytes;
 use dith_core::input::{image_dimensions, load_image};
-use dith_core::output::{encode_png_bytes, write_output_file};
 use dith_core::recipe::RecipeError;
 
 use super::shared::list_image_files;

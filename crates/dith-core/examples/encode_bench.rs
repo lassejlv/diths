@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use dith_core::output::SvgShape;
+use dith_core::encode::SvgShape;
 use dith_core::{ExportOptions, OutputFormat, encode_image};
 
 const ALL_FORMATS: &str = "png,png-opt,webp,gif,bmp,tiff,jpeg,jpeg-opt,svg,svg-circle";

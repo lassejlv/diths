@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::f32::consts::PI;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -22,12 +22,10 @@ use thiserror::Error;
 use crate::color::Rgb;
 use crate::diff::count_changed_pixels;
 use crate::dither::dither_image;
+use crate::encode::gif_lzw::{self, Disposal};
+use crate::encode::indexed::{ColorIndex, PngLayout};
 use crate::generate::{GenerateOptions, generate_pattern};
-use crate::gif_lzw::{self, Disposal};
-use crate::indexed::{ColorIndex, PngLayout};
-use crate::output::{
-    ColorUsage, color_histogram, encode_optimized_png_bytes, encode_png_bytes, write_output_file,
-};
+use crate::histogram::{ColorUsage, color_histogram};
 use crate::overlay::{composite_overlay, load_overlay};
 use crate::palette::{Palette, extract_adaptive_palette, extract_adaptive_palette_from_images};
 use crate::preprocess::{PreparedImage, PreprocessOptions, finalize_image, prepare_image};
@@ -1348,11 +1346,11 @@ impl GifCanvas<'_> {
 
 /// Encode dithered animation frames as a lossless Animated PNG (`loops == 0` -> infinite).
 ///
-/// All frames share one compact [`PngLayout`] (an indexed palette for dithered output), and every
+/// All frames share one compact pixel layout (an indexed palette for dithered output), and every
 /// frame after the first only stores the bounding box of pixels that changed since the previous one.
 /// When every changed pixel in that box is opaque, the frame may instead be blended over the canvas
 /// with its unchanged pixels fully transparent, so static areas inside the box compress to almost
-/// nothing; see [`blend_unchanged_over`] for how that is chosen.
+/// nothing when that is smaller.
 /// Every frame is compressed with the crate's DEFLATE encoder; with `optimize`, frames are also
 /// re-filtered and tried with Zopfli for the smallest file.
 ///
@@ -1429,12 +1427,12 @@ pub fn encode_apng(frames: &[AnimFrame], loops: u32, optimize: bool) -> Result<V
         }
         writer.finish().context("finalizing APNG stream")?;
     }
-    crate::png_optimize::recompress_with(
+    crate::encode::png_optimize::recompress_with(
         &out,
         if optimize {
-            crate::png_optimize::Search::Max
+            crate::encode::png_optimize::Search::Max
         } else {
-            crate::png_optimize::Search::Fast
+            crate::encode::png_optimize::Search::Fast
         },
     )
 }
@@ -1612,46 +1610,11 @@ pub fn compose_spritesheet(frames: &[AnimFrame], columns: Option<u32>) -> (RgbaI
     (sheet, cols, rows)
 }
 
-/// Write numbered PNG frames (`frame_0001.png`, ...) into `dir` and return their written paths.
-/// With `optimize`, each frame is encoded with [`encode_optimized_png_bytes`].
-///
-/// # Errors
-/// Returns an error if directory creation, PNG encoding, or file writing fails.
-pub fn write_frames_directory(
-    frames: &[AnimFrame],
-    dir: &Path,
-    optimize: bool,
-) -> Result<Vec<PathBuf>> {
-    fs::create_dir_all(dir)
-        .with_context(|| format!("creating frames directory '{}'", dir.display()))?;
-
-    let encoded: Result<Vec<(PathBuf, Vec<u8>)>> = frames
-        .par_iter()
-        .enumerate()
-        .map(|(i, frame)| {
-            let path = dir.join(format!("frame_{:04}.png", i + 1));
-            let bytes = if optimize {
-                encode_optimized_png_bytes(&frame.image)?
-            } else {
-                encode_png_bytes(&frame.image)?
-            };
-            Ok((path, bytes))
-        })
-        .collect();
-    let encoded = encoded?;
-
-    let mut paths = Vec::with_capacity(encoded.len());
-    for (path, bytes) in encoded {
-        write_output_file(&path, &bytes)?;
-        paths.push(path);
-    }
-    Ok(paths)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::generate::Pattern;
+    use std::fs;
 
     #[test]
     fn ranges_and_easings_parse_and_evaluate_cleanly() {

@@ -51,7 +51,7 @@ impl ShapeChannel {
     }
 }
 
-/// Lighting and form controls for [`render_inflate`].
+/// Lighting and form controls for [`inflate_tones`].
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InflateParams {

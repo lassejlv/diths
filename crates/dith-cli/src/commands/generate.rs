@@ -7,10 +7,11 @@ use anyhow::Result;
 use clap::Args;
 
 use crate::cli::{DitherFlags, InflateFlags, OverlayFlags};
+use crate::commands::shared::encode_output;
 use crate::viewer::{FullscreenViewerInput, ViewerBackend, run_fullscreen_viewer};
 use dith_core::color::Rgb;
+use dith_core::encode::{OutputFormat, render_braille};
 use dith_core::generate::{GenerateOptions, Pattern, generate_pattern};
-use dith_core::output::{OutputFormat, encode_image, render_braille};
 use dith_core::palette::Palette;
 use dith_core::preprocess::plan_dimensions;
 use dith_core::preset::{OverwritePolicy, PresetScope, SavePresetRequest, save_local_preset};
@@ -195,7 +196,7 @@ pub(crate) fn handle_generate(args: &GenerateArgs, as_json: bool) -> Result<()> 
     let output_data = run_pipeline(&src_img, &recipe)?;
 
     let interactive_fullscreen = wants_fullscreen && !as_json && io::stdout().is_terminal();
-    let encoded = encode_image(&output_data.image, format, &recipe.export)?;
+    let encoded = encode_output(&output_data.image, format, &recipe.export)?;
     let bytes_written = if interactive_fullscreen && args.output.is_none() {
         0
     } else {

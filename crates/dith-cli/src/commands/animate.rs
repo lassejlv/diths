@@ -8,18 +8,19 @@ use clap::{Args, ValueEnum};
 use serde::Serialize;
 
 use crate::cli::{DitherFlags, InflateFlags, OverlayFlags, PreviewMode};
+use crate::commands::shared::encode_output;
+use crate::io::{write_frames_directory, write_output_file};
 use crate::viewer::{FullscreenAnimInput, ViewerBackend, run_fullscreen_animation_viewer};
 use dith_core::animate::{
     AnimDitherOptions, AnimFormat, AnimFrame, AnimatedOutput, Easing, FloatRange, ProceduralMotion,
     ScreenDrift, SweepMode, TemporalMode, U32Range, apply_holds, apply_ping_pong,
     compose_spritesheet, decode_animated_frames, dither_animation_frames, encode_apng, encode_gif,
-    generate_procedural_frames, gif_delay_centis, write_frames_directory,
+    generate_procedural_frames, gif_delay_centis,
 };
 use dith_core::color::{ColorSpace, Rgb};
+use dith_core::encode::{OutputFormat, render_ascii, render_braille};
 use dith_core::generate::{GenerateOptions, Pattern};
-use dith_core::output::{
-    ColorUsage, OutputFormat, encode_image, render_ascii, render_braille, write_output_file,
-};
+use dith_core::histogram::ColorUsage;
 use dith_core::palette::Palette;
 use dith_core::preprocess::{FitMode, PreprocessOptions, plan_dimensions};
 use dith_core::preset::{OverwritePolicy, PresetScope, SavePresetRequest, save_local_preset};
@@ -820,7 +821,7 @@ pub(crate) fn handle_animate(args: &AnimateArgs, as_json: bool) -> Result<()> {
             AnimFormat::Spritesheet => {
                 let (sheet, cols, rows) = compose_spritesheet(&anim.frames, args.sheet_cols);
                 (
-                    encode_image(&sheet, OutputFormat::Png, &recipe.export)?,
+                    encode_output(&sheet, OutputFormat::Png, &recipe.export)?,
                     Some([cols, rows]),
                 )
             }

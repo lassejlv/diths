@@ -7,6 +7,7 @@ use serde::Serialize;
 
 mod cli;
 mod commands;
+mod io;
 mod update;
 mod viewer;
 

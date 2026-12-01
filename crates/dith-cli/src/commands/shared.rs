@@ -7,11 +7,11 @@ use anyhow::{Context, Result};
 use image::RgbaImage;
 use serde::Serialize;
 
+use crate::io::write_output_file;
 use dith_core::color::ColorSpace;
+use dith_core::encode::{ExportOptions, KittyOptions, OutputFormat, render_kitty};
+use dith_core::histogram::ColorUsage;
 use dith_core::input::{decode_image_bytes, load_image};
-use dith_core::output::{
-    ColorUsage, ExportOptions, KittyOptions, OutputFormat, render_kitty, write_output_file,
-};
 use dith_core::preprocess::PreprocessOptions;
 use dith_core::recipe::{DitherRecipe, PaletteSpec, RecipeError};
 
@@ -102,6 +102,25 @@ pub(crate) fn resolve_output_format(
     }
 }
 
+/// Encode `img` in `format`, adding the terminal context core leaves out: Kitty output gets tmux
+/// passthrough when running inside tmux.
+pub(crate) fn encode_output(
+    img: &RgbaImage,
+    format: OutputFormat,
+    export: &ExportOptions,
+) -> Result<Vec<u8>> {
+    if format == OutputFormat::Kitty {
+        let opts = KittyOptions {
+            cols: export.view_cols.or(export.text_width),
+            rows: export.view_rows,
+            tmux_passthrough: crate::viewer::tmux_passthrough(),
+            ..KittyOptions::default()
+        };
+        return Ok(render_kitty(img, opts)?.into_bytes());
+    }
+    dith_core::encode_image(img, format, export)
+}
+
 pub(crate) fn emit_inline_kitty(
     img: &RgbaImage,
     export: &ExportOptions,
@@ -116,7 +135,7 @@ pub(crate) fn emit_inline_kitty(
         tmux_passthrough: if as_json {
             std::env::var_os("TMUX").is_some() && io::stderr().is_terminal()
         } else {
-            KittyOptions::should_use_tmux_passthrough()
+            crate::viewer::tmux_passthrough()
         },
         trailing_newline: true,
         no_cursor_move: false,

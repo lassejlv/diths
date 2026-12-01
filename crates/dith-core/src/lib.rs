@@ -10,7 +10,7 @@
 //! - [`ink`]: solid ink, clean paper and outline masks layered over any dither ([`SolidInk`]).
 //! - [`preset`]: built-in and saved presets that seed a recipe.
 //! - [`generate`] and [`animate`]: procedural sources and animated output.
-//! - [`output`]: encoders for PNG, WebP, JPEG, GIF, BMP, TIFF, SVG and text/terminal previews.
+//! - [`encode`]: encoders for PNG, WebP, JPEG, GIF, BMP, TIFF, SVG and text/terminal previews.
 //! - [`inspect`] and [`compare`]: image analysis and contact sheets.
 //!
 //! Images are [`image::RgbaImage`]; the [`image`] crate is re-exported so callers use the
@@ -45,13 +45,14 @@ pub mod color;
 pub mod compare;
 pub mod diff;
 pub mod dither;
+pub mod encode;
 pub mod error;
 pub mod generate;
+pub mod histogram;
 pub mod inflate;
 pub mod ink;
 pub mod input;
 pub mod inspect;
-pub mod output;
 pub mod overlay;
 pub mod palette;
 pub mod preprocess;
@@ -62,22 +63,17 @@ pub mod rng;
 #[cfg(feature = "svg")]
 pub mod svg;
 
-mod deflate;
-mod gif_lzw;
-mod huffman;
-mod indexed;
-mod png_optimize;
+mod compress;
 mod shading;
-mod webp;
 
 pub use image;
 
 pub use color::{ColorSpace, Rgb};
 pub use dither::{Algorithm, DitherOptions, dither_image};
+pub use encode::{ExportOptions, OutputFormat, encode_image};
 pub use error::RecipeError;
 pub use generate::{GenerateOptions, Pattern, generate_pattern};
 pub use ink::SolidInk;
-pub use output::{ExportOptions, OutputFormat, encode_image};
 pub use palette::{Palette, PaletteError};
 pub use preprocess::PreprocessOptions;
 pub use recipe::{DitherRecipe, PaletteSpec, PipelineOutput, run_pipeline, run_pipeline_owned};

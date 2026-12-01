@@ -14,8 +14,8 @@ use flate2::write::ZlibEncoder;
 use flate2::{Compress, Crc, FlushCompress};
 use rayon::prelude::*;
 
-use crate::deflate::{Effort, zlib_compress};
-use crate::huffman::entropy_q8;
+use crate::compress::deflate::{Effort, zlib_compress};
+use crate::compress::huffman::entropy_q8;
 
 pub(crate) const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 

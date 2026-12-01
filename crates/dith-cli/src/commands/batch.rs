@@ -8,7 +8,9 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::cli::DitherFlags;
-use dith_core::output::{OutputFormat, encode_image, write_output_file};
+use crate::commands::shared::encode_output;
+use crate::io::write_output_file;
+use dith_core::encode::OutputFormat;
 use dith_core::preprocess::plan_dimensions;
 use dith_core::recipe::run_pipeline_owned;
 
@@ -114,7 +116,7 @@ pub(crate) fn handle_batch(args: &BatchArgs, as_json: bool) -> Result<()> {
             let process = || -> Result<([u32; 2], usize, u128)> {
                 let img = load_input_image(input, Some(&recipe.preprocess))?;
                 let out = run_pipeline_owned(img, &recipe)?;
-                let bytes = encode_image(&out.image, format, &recipe.export)?;
+                let bytes = encode_output(&out.image, format, &recipe.export)?;
                 write_output_file(&out_path, &bytes)?;
                 Ok((
                     [out.output_width, out.output_height],

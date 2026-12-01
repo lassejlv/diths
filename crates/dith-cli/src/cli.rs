@@ -11,11 +11,11 @@ use serde::Serialize;
 
 use dith_core::color::{ColorSpace, Rgb};
 use dith_core::dither::Algorithm;
+use dith_core::encode::{OutputFormat, SvgShape};
 use dith_core::generate::Pattern;
 use dith_core::inflate::{InflateParams, InflateShape, ShapeChannel};
 use dith_core::ink::SolidInk;
 use dith_core::input::image_dimensions;
-use dith_core::output::{OutputFormat, SvgShape};
 use dith_core::overlay::{OverlayAlpha, check_overlay};
 use dith_core::palette::Palette;
 use dith_core::preprocess::{AlphaMode, FitMode};

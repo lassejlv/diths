@@ -12,7 +12,7 @@
 
 use rayon::prelude::*;
 
-use crate::huffman::{
+use crate::compress::huffman::{
     BitWriter, ONE_BIT, canonical_codes, code_length_tokens, entropy_q8, huffman_lengths,
     symbol_costs_q8,
 };

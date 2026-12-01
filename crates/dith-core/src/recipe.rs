@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::Rgb;
 use crate::dither::{DitherOptions, dither_image};
+use crate::encode::ExportOptions;
 pub use crate::error::RecipeError;
-use crate::output::{ColorUsage, ExportOptions, color_histogram};
+use crate::histogram::{ColorUsage, color_histogram};
 use crate::overlay::{OverlayOptions, apply_overlays};
 use crate::palette::{Palette, extract_adaptive_palette};
 use crate::preprocess::{PreprocessOptions, finalize_image, prepare};

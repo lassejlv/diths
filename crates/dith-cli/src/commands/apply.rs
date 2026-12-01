@@ -7,8 +7,9 @@ use anyhow::Result;
 use clap::Args;
 
 use crate::cli::{DitherFlags, OverlayFlags};
+use crate::commands::shared::encode_output;
 use crate::viewer::{FullscreenViewerInput, ViewerBackend, run_fullscreen_viewer};
-use dith_core::output::{OutputFormat, encode_image, render_braille};
+use dith_core::encode::{OutputFormat, render_braille};
 use dith_core::preprocess::plan_dimensions;
 use dith_core::preset::{OverwritePolicy, PresetScope, SavePresetRequest, save_local_preset};
 use dith_core::recipe::{RecipeError, run_pipeline, run_pipeline_owned};
@@ -153,7 +154,7 @@ pub(crate) fn handle_apply(args: &ApplyArgs, as_json: bool) -> Result<()> {
     } else {
         (run_pipeline_owned(src_img, &recipe)?, None)
     };
-    let encoded = encode_image(&output_data.image, format, &recipe.export)?;
+    let encoded = encode_output(&output_data.image, format, &recipe.export)?;
     let bytes_written = if interactive_fullscreen && args.output.is_none() {
         0
     } else {

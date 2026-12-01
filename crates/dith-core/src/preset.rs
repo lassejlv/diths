@@ -127,7 +127,7 @@ impl Preset {
                 grayscale: self.grayscale,
                 ..PreprocessOptions::default()
             },
-            export: crate::output::ExportOptions::default(),
+            export: crate::encode::ExportOptions::default(),
             overlay: crate::overlay::OverlayOptions::default(),
         }
     }

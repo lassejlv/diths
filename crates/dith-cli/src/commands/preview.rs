@@ -14,8 +14,9 @@ use crate::viewer::{
 };
 use dith_core::animate::{AnimDitherOptions, decode_animated_frames, dither_animation_frames};
 use dith_core::color::Rgb;
+use dith_core::encode::{KittyOptions, render_ascii, render_braille, render_kitty};
 use dith_core::generate::{GenerateOptions, Pattern, generate_pattern};
-use dith_core::output::{ColorUsage, KittyOptions, render_ascii, render_braille, render_kitty};
+use dith_core::histogram::ColorUsage;
 use dith_core::palette::Palette;
 use dith_core::recipe::run_pipeline;
 
@@ -208,7 +209,7 @@ pub(crate) fn handle_preview(args: &PreviewArgs, as_json: bool) -> Result<()> {
     }
 
     let (img, algorithm, palette_name, palette_colors, elapsed_ms, color_usage) = if args.raw {
-        let hist = dith_core::output::color_histogram(&src_img);
+        let hist = dith_core::histogram::color_histogram(&src_img);
         (src_img, None, None, None, 0, hist)
     } else {
         let out = dithered_out.expect("dithered pipeline ran for non-raw preview");
@@ -234,7 +235,7 @@ pub(crate) fn handle_preview(args: &PreviewArgs, as_json: bool) -> Result<()> {
             KittyOptions {
                 cols,
                 rows,
-                tmux_passthrough: !as_json && KittyOptions::should_use_tmux_passthrough(),
+                tmux_passthrough: !as_json && crate::viewer::tmux_passthrough(),
                 trailing_newline: true,
                 no_cursor_move: false,
                 image_id: None,

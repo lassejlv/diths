@@ -9,11 +9,13 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::cli::DitherFlags;
+use crate::commands::shared::encode_output;
+use crate::io::write_output_file;
 use crate::viewer::{FullscreenViewerInput, ViewerBackend, run_fullscreen_viewer};
 use dith_core::compare::{CompareTile, compose_contact_sheet};
 use dith_core::dither::Algorithm;
+use dith_core::encode::{ExportOptions, OutputFormat};
 use dith_core::generate::{GenerateOptions, Pattern, generate_pattern};
-use dith_core::output::{ExportOptions, OutputFormat, encode_image, write_output_file};
 use dith_core::palette::Palette;
 use dith_core::preprocess::{FitMode, plan_dimensions};
 use dith_core::recipe::{DitherRecipe, PaletteSpec, RecipeError, run_pipeline};
@@ -238,7 +240,7 @@ pub(crate) fn handle_compare(args: &CompareArgs, as_json: bool) -> Result<()> {
             let safe_name = label.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-', "_");
             let fmt = rec.export.format.unwrap_or(OutputFormat::Png);
             let file_path = dir.join(format!("{safe_name}.{}", fmt.id()));
-            let bytes = encode_image(&out.image, fmt, &rec.export)?;
+            let bytes = encode_output(&out.image, fmt, &rec.export)?;
             write_output_file(&file_path, &bytes)?;
             written_file = Some(file_path.display().to_string());
         }
@@ -266,7 +268,7 @@ pub(crate) fn handle_compare(args: &CompareArgs, as_json: bool) -> Result<()> {
                 optimize: base_recipe.export.optimize,
                 ..ExportOptions::default()
             };
-            let bytes = encode_image(&sheet, fmt, &export)?;
+            let bytes = encode_output(&sheet, fmt, &export)?;
             write_output_file(sheet_path, &bytes)?;
         }
         Some(sheet)

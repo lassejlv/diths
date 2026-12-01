@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use dith_core::color::ColorSpace;
 use dith_core::dither::{Algorithm, DitherOptions, dither_image};
 use dith_core::generate::{GenerateOptions, Pattern, generate_pattern};
-use dith_core::output::color_histogram;
+use dith_core::histogram::color_histogram;
 use dith_core::palette::{Palette, extract_adaptive_palette};
 use dith_core::preprocess::{PreprocessOptions, prepare_image};
 use dith_core::recipe::{DitherRecipe, run_pipeline};

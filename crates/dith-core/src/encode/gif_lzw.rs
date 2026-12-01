@@ -14,7 +14,7 @@
 
 use image::RgbaImage;
 
-use crate::indexed::ColorIndex;
+use crate::encode::indexed::ColorIndex;
 
 /// Number of codes a GIF LZW table can hold.
 const MAX_CODES: u16 = 4096;

@@ -12,7 +12,7 @@ use image::RgbaImage;
 use rayon::prelude::*;
 
 use dith_core::animate::AnimFrame;
-use dith_core::output::{
+use dith_core::encode::{
     KittyOptions, encode_fast_png_bytes, encode_kitty_png, kitty_clear_sequence, render_ascii,
     render_braille,
 };
@@ -172,7 +172,7 @@ impl Drop for FullscreenGuard {
 /// # Errors
 /// Returns an error if terminal I/O or PNG encoding fails.
 pub fn run_fullscreen_viewer(input: &FullscreenViewerInput<'_>) -> Result<()> {
-    let tmux = KittyOptions::should_use_tmux_passthrough();
+    let tmux = crate::viewer::tmux_passthrough();
     let is_kitty = input.backend == ViewerBackend::Kitty;
 
     // Pre-encode lossless PNG payloads once for instantaneous redraws on resize / toggle.
@@ -418,7 +418,7 @@ pub fn run_fullscreen_animation_viewer(input: &FullscreenAnimInput<'_>) -> Resul
         return Ok(());
     }
 
-    let tmux = KittyOptions::should_use_tmux_passthrough();
+    let tmux = crate::viewer::tmux_passthrough();
     let is_kitty = input.backend == ViewerBackend::Kitty;
 
     // Pre-encode every frame's PNG payload once in parallel for silky-smooth real-time playback.
@@ -683,6 +683,12 @@ fn draw_anim_frame(ctx: &AnimFrameContext<'_>) -> Result<()> {
     stdout.flush()?;
 
     Ok(())
+}
+
+/// Whether Kitty escape sequences need tmux DCS passthrough: only when running interactively
+/// inside tmux.
+pub(crate) fn tmux_passthrough() -> bool {
+    std::env::var_os("TMUX").is_some() && std::io::IsTerminal::is_terminal(&std::io::stdout())
 }
 
 #[cfg(test)]

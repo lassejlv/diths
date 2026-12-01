@@ -2,7 +2,7 @@
 
 use image::RgbaImage;
 
-use crate::png_optimize::{SIGNATURE, write_chunk};
+use crate::encode::png_optimize::{SIGNATURE, write_chunk};
 
 /// The most compact exact PNG pixel layout for a set of images (one still, or every animation frame).
 ///
