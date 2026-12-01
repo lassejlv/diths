@@ -11,8 +11,8 @@ use image::imageops::{self, FilterType};
 use serde::{Deserialize, Serialize};
 
 use crate::color::Rgb;
+use crate::error::RecipeError;
 use crate::palette::Palette;
-use crate::recipe::RecipeError;
 
 /// How an overlay's transparency turns into pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]

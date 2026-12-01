@@ -134,7 +134,7 @@ mod tests {
     use image::imageops::{FilterType, resize};
 
     use super::*;
-    use crate::palette::SplitMix64;
+    use crate::rng::SplitMix64;
 
     fn noise(width: u32, height: u32, seed: u64) -> RgbaImage {
         let mut rng = SplitMix64::new(seed);

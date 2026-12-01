@@ -4,7 +4,7 @@
 use image::{Rgba, RgbaImage};
 use serde::Serialize;
 
-use crate::recipe::RecipeError;
+use crate::error::RecipeError;
 
 /// Axis-aligned pixel rectangle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

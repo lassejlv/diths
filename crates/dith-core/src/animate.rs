@@ -24,9 +24,9 @@ use crate::diff::count_changed_pixels;
 use crate::dither::dither_image;
 use crate::generate::{GenerateOptions, generate_pattern};
 use crate::gif_lzw::{self, Disposal};
+use crate::indexed::{ColorIndex, PngLayout};
 use crate::output::{
-    ColorIndex, ColorUsage, PngLayout, color_histogram, encode_optimized_png_bytes,
-    encode_png_bytes, write_output_file,
+    ColorUsage, color_histogram, encode_optimized_png_bytes, encode_png_bytes, write_output_file,
 };
 use crate::overlay::{composite_overlay, load_overlay};
 use crate::palette::{Palette, extract_adaptive_palette, extract_adaptive_palette_from_images};

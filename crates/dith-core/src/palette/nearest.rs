@@ -481,7 +481,8 @@ impl OklabCell {
 mod tests {
     use super::*;
     use crate::color::Rgb;
-    use crate::palette::{SplitMix64, builtin_palette_ids};
+    use crate::palette::builtin_palette_ids;
+    use crate::rng::SplitMix64;
 
     fn reference(palette: &Palette, space: ColorSpace, sample: [f32; 3]) -> usize {
         match space {

@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::{Oklab, Rgb};
 use crate::inflate::{InflateParams, InflateShape, inflate_tones};
-use crate::palette::SplitMix64;
+use crate::rng::SplitMix64;
+use crate::shading::highlight_shoulder;
 
 /// Built-in procedural source patterns fed into the dithering pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -438,17 +439,6 @@ fn render_sphere(
 
         sample_stops(stops, val)
     })
-}
-
-/// Soft highlight roll-off: values above the knee compress smoothly towards 1.0 instead of
-/// clipping, so bright highlights keep tonal detail rather than becoming a flat patch.
-pub(crate) fn highlight_shoulder(v: f32) -> f32 {
-    const KNEE: f32 = 0.78;
-    if v <= KNEE {
-        return v.max(0.0);
-    }
-    let headroom = 1.0 - KNEE;
-    (KNEE + headroom * (1.0 - (-(v - KNEE) / headroom).exp())).min(1.0)
 }
 
 fn render_waves(

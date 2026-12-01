@@ -6,43 +6,28 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 use crate::color::ColorSpace;
 use crate::dither::{Algorithm, DitherOptions};
+pub use crate::error::{PresetStoreError, UnknownPresetError};
 use crate::ink::SolidInk;
 use crate::preprocess::PreprocessOptions;
-use crate::recipe::{DitherRecipe, PaletteSpec};
+use crate::recipe::{DitherRecipe, PaletteSpec, RecipeError};
 
 /// Environment variable allowing agents/tests to specify an extra highest-priority preset directory.
 pub const PRESETS_DIR_ENV: &str = "DITH_PRESETS_DIR";
 
-/// Error returned when an unknown preset name is requested.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("unknown preset '{name}'")]
-pub struct UnknownPresetError {
-    pub name: String,
-}
-
-/// Error returned when saving, loading, or deleting local presets fails.
-#[derive(Debug, Error)]
-pub enum PresetStoreError {
-    #[error("invalid preset name '{name}': use 1..=64 ASCII letters, digits, or hyphens")]
-    InvalidName { name: String },
-    #[error("local preset '{name}' already exists at '{path}' (omit --no-clobber to replace it)")]
-    AlreadyExists { name: String, path: String },
-    #[error("local preset '{name}' not found in {scope}")]
-    NotFound { name: String, scope: String },
-    #[error("cannot determine user config directory (set XDG_CONFIG_HOME or HOME)")]
-    NoUserConfigDir,
-    #[error("failed to read/write preset '{path}': {source}")]
-    Io {
-        path: String,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("failed to parse saved preset '{path}': {reason}")]
-    Parse { path: String, reason: String },
+impl DitherRecipe {
+    /// Construct a recipe seeded from a saved local preset or built-in preset.
+    ///
+    /// Local lookup order: `$DITH_PRESETS_DIR` -> `.dith/presets/` -> `~/.config/dith/presets/` -> built-in.
+    ///
+    /// # Errors
+    /// Returns [`RecipeError::UnknownPreset`] if the preset slug is not recognized.
+    pub fn from_preset(name: &str) -> Result<Self, RecipeError> {
+        let resolved = resolve_preset(name)?;
+        Ok(resolved.recipe)
+    }
 }
 
 /// Where to store or manage a local preset.
@@ -539,6 +524,7 @@ pub fn preset_by_name(name: &str) -> Result<&'static Preset, UnknownPresetError>
         .find(|p| p.id == key)
         .ok_or_else(|| UnknownPresetError {
             name: name.to_string(),
+            valid: all_preset_ids(),
         })
 }
 

@@ -45,6 +45,7 @@ pub mod color;
 pub mod compare;
 pub mod diff;
 pub mod dither;
+pub mod error;
 pub mod generate;
 pub mod inflate;
 pub mod ink;
@@ -57,25 +58,26 @@ pub mod preprocess;
 pub mod preset;
 pub mod recipe;
 pub mod resample;
+pub mod rng;
 #[cfg(feature = "svg")]
 pub mod svg;
 
 mod deflate;
 mod gif_lzw;
 mod huffman;
-mod nearest;
+mod indexed;
 mod png_optimize;
+mod shading;
 mod webp;
 
 pub use image;
 
 pub use color::{ColorSpace, Rgb};
 pub use dither::{Algorithm, DitherOptions, dither_image};
+pub use error::RecipeError;
 pub use generate::{GenerateOptions, Pattern, generate_pattern};
 pub use ink::SolidInk;
 pub use output::{ExportOptions, OutputFormat, encode_image};
 pub use palette::{Palette, PaletteError};
 pub use preprocess::PreprocessOptions;
-pub use recipe::{
-    DitherRecipe, PaletteSpec, PipelineOutput, RecipeError, run_pipeline, run_pipeline_owned,
-};
+pub use recipe::{DitherRecipe, PaletteSpec, PipelineOutput, run_pipeline, run_pipeline_owned};

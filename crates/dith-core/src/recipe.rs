@@ -7,130 +7,14 @@ use std::time::Instant;
 use anyhow::Result;
 use image::RgbaImage;
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 use crate::color::Rgb;
 use crate::dither::{DitherOptions, dither_image};
+pub use crate::error::RecipeError;
 use crate::output::{ColorUsage, ExportOptions, color_histogram};
 use crate::overlay::{OverlayOptions, apply_overlays};
-use crate::palette::{Palette, PaletteError, builtin_palette_ids, extract_adaptive_palette};
+use crate::palette::{Palette, extract_adaptive_palette};
 use crate::preprocess::{PreprocessOptions, finalize_image, prepare};
-use crate::preset::{PresetStoreError, UnknownPresetError, all_preset_ids, resolve_preset};
-
-/// Structured domain error carrying an agent-friendly machine code and recovery hints.
-#[derive(Debug, Error)]
-pub enum RecipeError {
-    #[error("{0}")]
-    UnknownPreset(#[from] UnknownPresetError),
-    #[error("{0}")]
-    PresetStore(#[from] PresetStoreError),
-    #[error("{0}")]
-    Palette(#[from] PaletteError),
-    #[error("invalid argument '{field}': {reason}")]
-    Validation { field: &'static str, reason: String },
-    #[error("output file already exists at '{path}' (pass --overwrite to replace it)")]
-    OutputExists { path: String },
-    #[error("failed to parse JSON recipe: {0}")]
-    InvalidRecipeJson(String),
-    #[error("cannot use {kind} '{path}': {reason}")]
-    InvalidAsset {
-        kind: &'static str,
-        path: String,
-        reason: String,
-    },
-}
-
-impl RecipeError {
-    /// Machine-readable error code for JSON envelopes.
-    #[must_use]
-    pub const fn code(&self) -> &'static str {
-        match self {
-            Self::UnknownPreset(_) => "UNKNOWN_PRESET",
-            Self::PresetStore(PresetStoreError::InvalidName { .. }) => "INVALID_PRESET_NAME",
-            Self::PresetStore(PresetStoreError::AlreadyExists { .. }) => "PRESET_ALREADY_EXISTS",
-            Self::PresetStore(PresetStoreError::NotFound { .. }) => "PRESET_NOT_FOUND",
-            Self::PresetStore(PresetStoreError::NoUserConfigDir) => "NO_USER_CONFIG_DIR",
-            Self::PresetStore(PresetStoreError::Io { .. }) => "PRESET_IO_ERROR",
-            Self::PresetStore(PresetStoreError::Parse { .. }) => "PRESET_PARSE_ERROR",
-            Self::Palette(PaletteError::UnknownPalette { .. }) => "UNKNOWN_PALETTE",
-            Self::Palette(PaletteError::TooFewColors { .. }) => "PALETTE_TOO_FEW_COLORS",
-            Self::Palette(PaletteError::InvalidColor(_)) => "INVALID_HEX_COLOR",
-            Self::Palette(PaletteError::Io { .. }) => "PALETTE_IO_ERROR",
-            Self::Palette(PaletteError::ParseFile { .. }) => "PALETTE_PARSE_ERROR",
-            Self::Validation { .. } => "INVALID_ARGUMENT",
-            Self::OutputExists { .. } => "OUTPUT_EXISTS",
-            Self::InvalidRecipeJson(_) => "INVALID_RECIPE_JSON",
-            Self::InvalidAsset { .. } => "INVALID_ASSET",
-        }
-    }
-
-    /// Suggested recovery hint for agents.
-    #[must_use]
-    pub fn suggestion(&self) -> String {
-        match self {
-            Self::UnknownPreset(_) => {
-                "Run `dith list presets --json` (or `dith preset list --json`) to inspect built-in and saved local presets."
-                    .to_string()
-            }
-            Self::PresetStore(PresetStoreError::InvalidName { .. }) => {
-                "Use a slug like 'brand-hero' or 'editorial-v2' (lowercase letters, digits, hyphens)."
-                    .to_string()
-            }
-            Self::PresetStore(PresetStoreError::AlreadyExists { .. }) => {
-                "Omit --no-clobber to update the existing local preset, or choose a new name."
-                    .to_string()
-            }
-            Self::PresetStore(PresetStoreError::NotFound { .. }) => {
-                "Run `dith preset list --json` to see saved presets and their scope (project vs user)."
-                    .to_string()
-            }
-            Self::PresetStore(
-                PresetStoreError::NoUserConfigDir
-                | PresetStoreError::Io { .. }
-                | PresetStoreError::Parse { .. },
-            ) => "Check directory permissions or pass --dir <PATH> / --scope project.".to_string(),
-            Self::Palette(PaletteError::UnknownPalette { .. }) => {
-                "Run `dith list palettes --json`, use `grayN` (e.g. gray4), or pass --colors \"#111,#eee\"."
-                    .to_string()
-            }
-            Self::Palette(PaletteError::TooFewColors { .. }) => {
-                "Provide at least 2 distinct colors.".to_string()
-            }
-            Self::Palette(PaletteError::InvalidColor(_)) => {
-                "Use hex format like #111111, #f5efe6, or shorthand #000.".to_string()
-            }
-            Self::OutputExists { .. } => {
-                "Pass --overwrite to replace the existing file or choose a new -o path.".to_string()
-            }
-            Self::InvalidAsset { .. } => {
-                "Check the path exists and is a valid SVG or raster image (PNG, GIF, WebP, ...).".to_string()
-            }
-            Self::Validation { .. } | Self::InvalidRecipeJson(_) => {
-                "Run `dith capabilities` to inspect valid parameter names and value ranges."
-                    .to_string()
-            }
-            Self::Palette(PaletteError::Io { .. } | PaletteError::ParseFile { .. }) => {
-                "Supported palette files are .hex/.txt (hex colors), .gpl (GIMP Palette), and .json (array of hex strings)."
-                    .to_string()
-            }
-        }
-    }
-
-    /// Valid enum/slug options when applicable.
-    #[must_use]
-    pub fn valid_values(&self) -> Option<Vec<String>> {
-        match self {
-            Self::UnknownPreset(_) => Some(all_preset_ids()),
-            Self::Palette(PaletteError::UnknownPalette { .. }) => Some(
-                builtin_palette_ids()
-                    .into_iter()
-                    .map(ToString::to_string)
-                    .collect(),
-            ),
-            _ => None,
-        }
-    }
-}
 
 /// Declarative palette selector inside a [`DitherRecipe`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,17 +60,6 @@ impl DitherRecipe {
         self.preprocess.auto_levels = false;
         self.preprocess.contrast = 0.0;
         self.preprocess.sharpen = 0.0;
-    }
-
-    /// Construct a recipe seeded from a saved local preset or built-in preset.
-    ///
-    /// Local lookup order: `$DITH_PRESETS_DIR` -> `.dith/presets/` -> `~/.config/dith/presets/` -> built-in.
-    ///
-    /// # Errors
-    /// Returns [`RecipeError::UnknownPreset`] if the preset slug is not recognized.
-    pub fn from_preset(name: &str) -> Result<Self, RecipeError> {
-        let resolved = resolve_preset(name)?;
-        Ok(resolved.recipe)
     }
 
     /// Validate numeric parameter bounds before running expensive image work.

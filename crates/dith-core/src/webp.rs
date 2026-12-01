@@ -23,7 +23,7 @@ use crate::huffman::{
     BitWriter, ONE_BIT, canonical_codes, code_length_tokens, entropy_q8, huffman_lengths,
     symbol_costs_q8,
 };
-use crate::output::PngLayout;
+use crate::indexed::PngLayout;
 
 /// Largest width or height a VP8L bitstream can describe (14-bit fields).
 const MAX_DIMENSION: u32 = 1 << 14;
@@ -175,7 +175,7 @@ fn bundle_indices(img: &RgbaImage, palette: &[[u8; 4]], width_bits: u32) -> (Vec
     let xsize = width.div_ceil(1 << width_bits);
     let bits_per_index = 8 >> width_bits;
     let mut symbols = vec![0u8; xsize * img.height() as usize];
-    let indices = crate::output::palette_indices(img, palette);
+    let indices = crate::indexed::palette_indices(img, palette);
     for (row, out_row) in indices.chunks(width).zip(symbols.chunks_mut(xsize)) {
         for (group, symbol) in row.chunks(1 << width_bits).zip(out_row) {
             for (k, &index) in group.iter().enumerate() {

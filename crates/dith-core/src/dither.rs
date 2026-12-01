@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::{ColorSpace, Rgb, srgb_u8_to_linear};
 use crate::ink::{SolidInk, apply_solid_ink};
-use crate::palette::{Palette, SplitMix64};
+use crate::palette::Palette;
+use crate::rng::SplitMix64;
 
 /// All supported dithering algorithms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]

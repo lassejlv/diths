@@ -12,7 +12,7 @@ use image::RgbaImage;
 use image::imageops::{self, FilterType};
 use serde::{Deserialize, Serialize};
 
-use crate::recipe::RecipeError;
+use crate::error::RecipeError;
 
 /// Which channel of a shape image marks its filled area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -442,7 +442,7 @@ pub fn inflate_tones(
                 .max(0.0)
                 .powf(28.0);
             let rim = (1.0 - nz).max(0.0).powf(2.6);
-            let lit = crate::generate::highlight_shoulder(
+            let lit = crate::shading::highlight_shoulder(
                 params.ambient + diffuse * 0.78 + spec * params.specular + rim * params.rim,
             );
             let surface = lit * shape.paint.as_ref().map_or(1.0, |p| p[i]);
