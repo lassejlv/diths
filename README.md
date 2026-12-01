@@ -45,4 +45,4 @@ Run `dith --help` for everything else, or `dith capabilities` for a JSON list of
 
 ## License
 
-MIT or Apache-2.0, at your option.
+MIT
