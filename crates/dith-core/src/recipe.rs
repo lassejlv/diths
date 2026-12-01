@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn ink_fields_round_trip_and_reject_out_of_range_values() {
-        let recipe = DitherRecipe::from_preset("manga").unwrap();
+        let recipe = DitherRecipe::from_builtin_preset("manga").unwrap();
         let json = serde_json::to_string(&recipe).unwrap();
         assert!(json.contains("\"ink_below\":0.22"), "{json}");
         assert_eq!(serde_json::from_str::<DitherRecipe>(&json).unwrap(), recipe);
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn manga_renders_deterministically_with_solid_ink_and_clean_paper() {
         let src = illustration();
-        let recipe = DitherRecipe::from_preset("manga").unwrap();
+        let recipe = DitherRecipe::from_builtin_preset("manga").unwrap();
         let first = run_pipeline(&src, &recipe).unwrap().image;
         let second = run_pipeline(&src, &recipe).unwrap().image;
         assert_eq!(first.as_raw(), second.as_raw());

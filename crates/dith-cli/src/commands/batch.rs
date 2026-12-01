@@ -7,14 +7,14 @@ use clap::Args;
 use rayon::prelude::*;
 use serde::Serialize;
 
-use crate::cli::DitherFlags;
-use crate::commands::shared::encode_output;
+use crate::flags::DitherFlags;
+use crate::io::encode_output;
 use crate::io::write_output_file;
 use dith_core::encode::OutputFormat;
 use dith_core::preprocess::plan_dimensions;
 use dith_core::recipe::run_pipeline_owned;
 
-use super::shared::load_input_image;
+use crate::io::load_input_image;
 
 #[derive(Debug, Args)]
 pub struct BatchArgs {

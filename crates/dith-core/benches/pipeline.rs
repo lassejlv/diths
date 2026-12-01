@@ -208,7 +208,7 @@ fn main() {
         color_histogram(&dithered)
     });
     for preset in ["mac-classic", "risograph", "manga", "pico8"] {
-        let recipe = DitherRecipe::from_preset(preset).expect("preset");
+        let recipe = DitherRecipe::from_builtin_preset(preset).expect("preset");
         bench.run(&format!("pipeline/{preset}"), megapixels, || {
             run_pipeline(&src, &recipe).expect("pipeline")
         });

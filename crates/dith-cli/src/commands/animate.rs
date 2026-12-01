@@ -7,10 +7,13 @@ use anyhow::{Result, anyhow};
 use clap::{Args, ValueEnum};
 use serde::Serialize;
 
-use crate::cli::{DitherFlags, InflateFlags, OverlayFlags, PreviewMode};
-use crate::commands::shared::encode_output;
+use crate::flags::{DitherFlags, InflateFlags, OverlayFlags, PreviewMode};
+use crate::io::encode_output;
 use crate::io::{write_frames_directory, write_output_file};
-use crate::viewer::{FullscreenAnimInput, ViewerBackend, run_fullscreen_animation_viewer};
+use crate::presets::{OverwritePolicy, PresetScope, SavePresetRequest, save_local_preset};
+use crate::terminal::viewer::{
+    FullscreenAnimInput, ViewerBackend, run_fullscreen_animation_viewer,
+};
 use dith_core::animate::{
     AnimDitherOptions, AnimFormat, AnimFrame, AnimatedOutput, Easing, FloatRange, ProceduralMotion,
     ScreenDrift, SweepMode, TemporalMode, U32Range, apply_holds, apply_ping_pong,
@@ -23,10 +26,11 @@ use dith_core::generate::{GenerateOptions, Pattern};
 use dith_core::histogram::ColorUsage;
 use dith_core::palette::Palette;
 use dith_core::preprocess::{FitMode, PreprocessOptions, plan_dimensions};
-use dith_core::preset::{OverwritePolicy, PresetScope, SavePresetRequest, save_local_preset};
 use dith_core::recipe::{DitherRecipe, RecipeError};
 
-use super::shared::{emit_inline_kitty, list_image_files, load_input_image, palette_spec_label};
+use crate::io::{list_image_files, load_input_image};
+use crate::report::palette_spec_label;
+use crate::terminal::emit_inline_kitty;
 use dith_core::overlay::check_overlay;
 
 /// Extra renders `--max-size` spends searching upward for the largest frame size that still fits,

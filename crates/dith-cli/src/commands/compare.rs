@@ -8,10 +8,10 @@ use clap::Args;
 use rayon::prelude::*;
 use serde::Serialize;
 
-use crate::cli::DitherFlags;
-use crate::commands::shared::encode_output;
+use crate::flags::DitherFlags;
+use crate::io::encode_output;
 use crate::io::write_output_file;
-use crate::viewer::{FullscreenViewerInput, ViewerBackend, run_fullscreen_viewer};
+use crate::terminal::viewer::{FullscreenViewerInput, ViewerBackend, run_fullscreen_viewer};
 use dith_core::compare::{CompareTile, compose_contact_sheet};
 use dith_core::dither::Algorithm;
 use dith_core::encode::{ExportOptions, OutputFormat};
@@ -22,7 +22,9 @@ use dith_core::recipe::{DitherRecipe, PaletteSpec, RecipeError, run_pipeline};
 use dith_core::resample::resize_lanczos3;
 use image::RgbaImage;
 
-use super::shared::{emit_inline_kitty, load_input_image, palette_spec_label};
+use crate::io::load_input_image;
+use crate::report::palette_spec_label;
+use crate::terminal::emit_inline_kitty;
 
 #[derive(Debug, Args)]
 pub struct CompareArgs {
@@ -351,7 +353,7 @@ fn build_compare_variants(
             .presets
             .iter()
             .map(|name| {
-                let mut rec = DitherRecipe::from_preset(name)?;
+                let mut rec = crate::presets::resolve_recipe(name)?;
                 if args.input.is_none() && args.pattern.is_some() {
                     rec.strip_photo_prep();
                 }

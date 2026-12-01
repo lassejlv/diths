@@ -15,7 +15,7 @@ use dith_core::encode::encode_png_bytes;
 use dith_core::input::{image_dimensions, load_image};
 use dith_core::recipe::RecipeError;
 
-use super::shared::list_image_files;
+use crate::io::list_image_files;
 
 #[derive(Debug, Args)]
 pub struct DiffArgs {

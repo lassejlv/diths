@@ -7,8 +7,8 @@ use anyhow::{Context, Result};
 use clap::Args;
 use serde::Serialize;
 
-use crate::cli::{DitherFlags, PreviewMode};
-use crate::viewer::{
+use crate::flags::{DitherFlags, PreviewMode};
+use crate::terminal::viewer::{
     FullscreenAnimInput, FullscreenViewerInput, ViewerBackend, run_fullscreen_animation_viewer,
     run_fullscreen_viewer,
 };
@@ -20,7 +20,7 @@ use dith_core::histogram::ColorUsage;
 use dith_core::palette::Palette;
 use dith_core::recipe::run_pipeline;
 
-use super::shared::load_input_image;
+use crate::io::load_input_image;
 
 #[derive(Debug, Args)]
 pub struct PreviewArgs {
@@ -235,7 +235,7 @@ pub(crate) fn handle_preview(args: &PreviewArgs, as_json: bool) -> Result<()> {
             KittyOptions {
                 cols,
                 rows,
-                tmux_passthrough: !as_json && crate::viewer::tmux_passthrough(),
+                tmux_passthrough: !as_json && crate::terminal::tmux_passthrough(),
                 trailing_newline: true,
                 no_cursor_move: false,
                 image_id: None,

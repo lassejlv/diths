@@ -399,7 +399,7 @@ mod tests {
             };
             6
         ];
-        let recipe = DitherRecipe::from_preset("manga").unwrap();
+        let recipe = DitherRecipe::from_builtin_preset("manga").unwrap();
         let working = prepare_image(&still, &recipe.preprocess).working;
         let masks = crate::ink::InkMasks::compute(&working, &recipe.dither.ink);
         assert!(masks.ink.contains(&true) && masks.paper.contains(&true));

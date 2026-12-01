@@ -4,10 +4,10 @@ use anyhow::Result;
 use clap::{Args, ValueEnum};
 
 use crate::commands::capabilities::build_capabilities;
+use crate::presets::list_all_presets;
 use dith_core::dither::Algorithm;
 use dith_core::generate::Pattern;
 use dith_core::palette::list_builtin_palettes;
-use dith_core::preset::list_all_presets;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ListKind {

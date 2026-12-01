@@ -508,7 +508,7 @@ mod tests {
         );
         assert_eq!(raw.len(), 6);
 
-        let recipe = DitherRecipe::from_preset("gameboy").unwrap();
+        let recipe = DitherRecipe::from_builtin_preset("gameboy").unwrap();
         let anim_opts = AnimDitherOptions {
             temporal: TemporalMode::Boil,
             boil_rate: 2,

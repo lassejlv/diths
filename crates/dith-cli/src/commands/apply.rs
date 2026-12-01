@@ -6,18 +6,19 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use clap::Args;
 
-use crate::cli::{DitherFlags, OverlayFlags};
-use crate::commands::shared::encode_output;
-use crate::viewer::{FullscreenViewerInput, ViewerBackend, run_fullscreen_viewer};
+use crate::flags::{DitherFlags, OverlayFlags};
+use crate::io::encode_output;
+use crate::presets::{OverwritePolicy, PresetScope, SavePresetRequest, save_local_preset};
+use crate::terminal::viewer::{FullscreenViewerInput, ViewerBackend, run_fullscreen_viewer};
 use dith_core::encode::{OutputFormat, render_braille};
 use dith_core::preprocess::plan_dimensions;
-use dith_core::preset::{OverwritePolicy, PresetScope, SavePresetRequest, save_local_preset};
 use dith_core::recipe::{RecipeError, run_pipeline, run_pipeline_owned};
 
-use super::shared::{
-    RenderReport, emit_inline_kitty, emit_render_report, ensure_output_destination,
-    load_input_image, palette_spec_label, resolve_output_format, write_destination,
+use crate::io::{
+    ensure_output_destination, load_input_image, resolve_output_format, write_destination,
 };
+use crate::report::{RenderReport, emit_render_report, palette_spec_label};
+use crate::terminal::emit_inline_kitty;
 
 #[derive(Debug, Args)]
 pub struct ApplyArgs {

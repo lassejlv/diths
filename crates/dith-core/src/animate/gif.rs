@@ -456,7 +456,7 @@ mod tests {
             ("gameboy", TemporalMode::Boil),
             ("pico8", TemporalMode::Grain),
         ] {
-            let recipe = DitherRecipe::from_preset(preset).unwrap();
+            let recipe = DitherRecipe::from_builtin_preset(preset).unwrap();
             let anim_opts = AnimDitherOptions {
                 temporal,
                 ..Default::default()

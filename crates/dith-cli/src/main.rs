@@ -7,9 +7,11 @@ use serde::Serialize;
 
 mod cli;
 mod commands;
+mod flags;
 mod io;
-mod update;
-mod viewer;
+mod presets;
+mod report;
+mod terminal;
 
 use dith_core::RecipeError;
 

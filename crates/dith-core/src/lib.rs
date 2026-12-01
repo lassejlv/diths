@@ -8,7 +8,7 @@
 //! - [`preprocess`], [`palette`], [`dither`] and [`color`]: the individual stages, usable on
 //!   their own (for example [`dither_image`] with an explicit [`Palette`]).
 //! - [`ink`]: solid ink, clean paper and outline masks layered over any dither ([`SolidInk`]).
-//! - [`preset`]: built-in and saved presets that seed a recipe.
+//! - [`preset`]: built-in presets that seed a recipe (saved local presets live in the CLI).
 //! - [`generate`] and [`animate`]: procedural sources and animated output.
 //! - [`encode`]: encoders for PNG, WebP, JPEG, GIF, BMP, TIFF, SVG and text/terminal previews.
 //! - [`inspect`] and [`compare`]: image analysis and contact sheets.

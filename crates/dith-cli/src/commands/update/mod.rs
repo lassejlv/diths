@@ -1,9 +1,11 @@
 //! The `dith update` command: self-update from GitHub Releases.
 
+mod release;
+
 use anyhow::Result;
 use clap::Args;
 
-use crate::update::{UpdateOptions, run_update};
+use release::{UpdateOptions, run_update};
 
 /// Arguments for `dith update`.
 #[derive(Debug, Args)]

@@ -1,4 +1,4 @@
-//! Self-update command (`dith update`) pulling prebuilt release tarballs from GitHub Releases.
+//! Downloading, verifying and installing prebuilt release tarballs from GitHub Releases.
 
 use std::ffi::OsString;
 use std::fs;

@@ -11,5 +11,4 @@ pub(crate) mod inspect;
 pub(crate) mod list;
 pub(crate) mod preset;
 pub(crate) mod preview;
-pub(crate) mod shared;
 pub(crate) mod update;

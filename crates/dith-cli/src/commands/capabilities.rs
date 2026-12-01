@@ -3,12 +3,12 @@
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::presets::{PresetSummary, list_all_presets};
 use dith_core::color::ColorSpace;
 use dith_core::dither::{Algorithm, AlgorithmInfo};
 use dith_core::encode::OutputFormat;
 use dith_core::generate::{Pattern, PatternInfo};
 use dith_core::palette::{BuiltinPaletteInfo, list_builtin_palettes};
-use dith_core::preset::{PresetSummary, list_all_presets};
 use dith_core::recipe::DitherRecipe;
 
 pub(crate) fn handle_capabilities() -> Result<()> {

@@ -6,8 +6,8 @@ use anyhow::Result;
 use clap::{Args, Subcommand, ValueEnum};
 use serde::Serialize;
 
-use crate::cli::DitherFlags;
-use dith_core::preset::{
+use crate::flags::DitherFlags;
+use crate::presets::{
     OverwritePolicy, PresetScope, PresetSource, SavePresetRequest, delete_local_preset,
     list_all_presets, resolve_preset, save_local_preset,
 };
