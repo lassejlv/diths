@@ -2,6 +2,7 @@
 //! or between consecutive frames of an animation.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::Result;
 use clap::Args;
@@ -247,7 +248,7 @@ fn load_frames(path: &Path) -> Result<Vec<(RgbaImage, Option<u32>)>> {
     })?;
     Ok(frames
         .into_iter()
-        .map(|f| (f.image, Some(f.delay_ms)))
+        .map(|f| (Arc::unwrap_or_clone(f.image), Some(f.delay_ms)))
         .collect())
 }
 

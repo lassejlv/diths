@@ -489,7 +489,7 @@ mod tests {
                     }
                 }
                 AnimFrame {
-                    image,
+                    image: image.into(),
                     delay_ms: 100,
                 }
             })
@@ -526,7 +526,7 @@ mod tests {
                     image.put_pixel(40, 4, sprite);
                 }
                 AnimFrame {
-                    image,
+                    image: image.into(),
                     delay_ms: 80,
                 }
             })

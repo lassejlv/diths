@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 use image::RgbaImage;
+use rayon::prelude::*;
 
 use crate::compress::deflate::Effort;
 
@@ -15,7 +16,8 @@ const TIFF_STRIP_BYTES: usize = 1_000_000;
 ///
 /// Bilevel strips are compressed with the near-optimal DEFLATE encoder used for indexed PNGs; 8-bit
 /// strips are three to four times larger and go through flate2 at its best level, which is several
-/// times faster on them. Palette-color TIFFs would be smaller still, but the `tiff` decoder behind
+/// times faster on them. Strips are independent zlib streams, so they are compressed in parallel
+/// and written in order. Palette-color TIFFs would be smaller still, but the `tiff` decoder behind
 /// `image` cannot read them.
 pub(super) fn encode_tiff(img: &RgbaImage) -> Result<Vec<u8>> {
     use std::io::Write as _;
@@ -53,17 +55,26 @@ pub(super) fn encode_tiff(img: &RgbaImage) -> Result<Vec<u8>> {
         .div_ceil(row_bytes.max(1))
         .min(height.max(1) as usize);
 
+    let strips = data
+        .par_chunks((rows_per_strip * row_bytes).max(1))
+        .map(|strip| {
+            if bits == 1 {
+                return Ok(crate::compress::deflate::zlib_compress(
+                    strip,
+                    row_bytes,
+                    Effort::DEFAULT,
+                ));
+            }
+            let mut zlib = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+            zlib.write_all(strip)?;
+            zlib.finish()
+        })
+        .collect::<std::io::Result<Vec<Vec<u8>>>>()?;
+
     let mut out = b"II*\0\0\0\0\0".to_vec();
     let mut offsets = Vec::new();
     let mut lengths = Vec::new();
-    for strip in data.chunks((rows_per_strip * row_bytes).max(1)) {
-        let compressed = if bits == 1 {
-            crate::compress::deflate::zlib_compress(strip, row_bytes, Effort::DEFAULT)
-        } else {
-            let mut zlib = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
-            zlib.write_all(strip)?;
-            zlib.finish()?
-        };
+    for compressed in strips {
         offsets.push(u32::try_from(out.len())?);
         lengths.push(u32::try_from(compressed.len())?);
         out.extend_from_slice(&compressed);

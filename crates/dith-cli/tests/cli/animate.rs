@@ -448,6 +448,29 @@ fn animate_sequences_take_per_frame_times_from_inputs_or_a_timings_file() {
 }
 
 #[test]
+fn animate_sequence_reports_the_first_unreadable_frame() {
+    let dir = TempDir::new().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    image::RgbaImage::from_pixel(24, 16, image::Rgba([40, 40, 40, 255]))
+        .save(path("ok.png"))
+        .unwrap();
+    // Frames load in parallel; the error must still be the one a frame-by-frame load hits first.
+    let mut inputs = vec![path("ok.png")];
+    for i in 0..12 {
+        inputs.push(path(&format!("missing-{i:02}.png")));
+        inputs.push(path("ok.png"));
+    }
+    let mut args = vec!["animate"];
+    args.extend(inputs.iter().map(String::as_str));
+    let out = path("out.gif");
+    args.extend(["-o", &out, "--json"]);
+    let (ok, _, err) = run_json(&args);
+    assert!(!ok);
+    let message = err["message"].as_str().unwrap();
+    assert!(message.contains("missing-00.png"), "{message}");
+}
+
+#[test]
 fn animate_summary_and_report_only_claim_an_fps_for_uniform_timing() {
     let dir = TempDir::new().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
@@ -614,4 +637,79 @@ fn locked_diff_keeps_error_diffusion_still_outside_what_moves() {
     ]);
     assert!(!ok);
     assert_eq!(err["code"], "INVALID_ARGUMENT");
+}
+
+#[test]
+fn animated_input_honours_max_frames_and_reverse_and_broken_files_boil_as_stills() {
+    let dir = TempDir::new().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let (ok, _, err) = run_json(&[
+        "animate",
+        "sphere",
+        "-o",
+        &path("src.gif"),
+        "--canvas-width",
+        "48",
+        "--canvas-height",
+        "32",
+        "--frames",
+        "6",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let frames = |name: &str| -> Vec<image::RgbaImage> {
+        let file = std::io::BufReader::new(std::fs::File::open(path(name)).unwrap());
+        image::codecs::gif::GifDecoder::new(file)
+            .unwrap()
+            .into_frames()
+            .map(|f| f.unwrap().into_buffer())
+            .collect()
+    };
+    let redither = |out: &str, extra: &[&str]| {
+        let (src, out) = (path("src.gif"), path(out));
+        let mut args = vec!["animate", &src, "-o", &out, "-a", "bayer4", "--json"];
+        args.extend(extra);
+        run_json(&args)
+    };
+
+    let (ok, all, err) = redither("all.gif", &[]);
+    assert!(ok, "{err}");
+    assert_eq!(all["frame_count"], 6);
+    assert_eq!(all["temporal"], "locked");
+
+    let (ok, capped, err) = redither("capped.gif", &["--max-frames", "4"]);
+    assert!(ok, "{err}");
+    assert_eq!(capped["frame_count"], 4);
+    assert_eq!(frames("capped.gif"), frames("all.gif")[..4]);
+
+    let (ok, _, err) = redither("reversed.gif", &["--max-frames", "4", "--reverse"]);
+    assert!(ok, "{err}");
+    let mut expected = frames("all.gif");
+    expected.truncate(4);
+    expected.reverse();
+    assert_eq!(frames("reversed.gif"), expected);
+
+    let (ok, _, err) = redither("one.gif", &["--max-frames", "1"]);
+    assert!(!ok);
+    let message = err["message"].as_str().unwrap();
+    assert!(
+        message.contains("does not contain multiple animation frames"),
+        "{message}"
+    );
+
+    // A file whose later frames do not decode is not an animation: its first frame is boiled.
+    let bytes = std::fs::read(path("src.gif")).unwrap();
+    std::fs::write(path("cut.gif"), &bytes[..bytes.len() * 2 / 3]).unwrap();
+    let (ok, cut, err) = run_json(&[
+        "animate",
+        &path("cut.gif"),
+        "-o",
+        &path("cut-out.gif"),
+        "--frames",
+        "3",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    assert_eq!(cut["temporal"], "boil");
+    assert_eq!(cut["frame_count"], 3);
 }
