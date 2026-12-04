@@ -448,6 +448,29 @@ fn animate_sequences_take_per_frame_times_from_inputs_or_a_timings_file() {
 }
 
 #[test]
+fn animate_sequence_reports_the_first_unreadable_frame() {
+    let dir = TempDir::new().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    image::RgbaImage::from_pixel(24, 16, image::Rgba([40, 40, 40, 255]))
+        .save(path("ok.png"))
+        .unwrap();
+    // Frames load in parallel; the error must still be the one a frame-by-frame load hits first.
+    let mut inputs = vec![path("ok.png")];
+    for i in 0..12 {
+        inputs.push(path(&format!("missing-{i:02}.png")));
+        inputs.push(path("ok.png"));
+    }
+    let mut args = vec!["animate"];
+    args.extend(inputs.iter().map(String::as_str));
+    let out = path("out.gif");
+    args.extend(["-o", &out, "--json"]);
+    let (ok, _, err) = run_json(&args);
+    assert!(!ok);
+    let message = err["message"].as_str().unwrap();
+    assert!(message.contains("missing-00.png"), "{message}");
+}
+
+#[test]
 fn animate_summary_and_report_only_claim_an_fps_for_uniform_timing() {
     let dir = TempDir::new().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();

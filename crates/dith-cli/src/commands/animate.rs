@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 use clap::{Args, ValueEnum};
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::flags::{DitherFlags, InflateFlags, OverlayFlags, PreviewMode};
@@ -1091,8 +1092,10 @@ fn load_source_frames(
                 .collect()
         }
         AnimateSource::Sequence(paths) => {
+            // Decode on every core, then report the first failure in input order, as a serial
+            // load would.
             let mut loaded = paths
-                .iter()
+                .par_iter()
                 .map(|(p, time)| {
                     let img = load_input_image(p, Some(&recipe.preprocess))?;
                     Ok(AnimFrame {
@@ -1100,6 +1103,8 @@ fn load_source_frames(
                         delay_ms: time.map_or(Ok(delay_ms), |t| t.to_ms(fps))?,
                     })
                 })
+                .collect::<Vec<Result<AnimFrame>>>()
+                .into_iter()
                 .collect::<Result<Vec<_>>>()?;
             if args.reverse {
                 loaded.reverse();
