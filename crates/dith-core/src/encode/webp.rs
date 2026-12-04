@@ -287,11 +287,16 @@ impl Histograms {
 
     /// Size of the coded symbols in bits, excluding the prefix code headers.
     fn coded_bits(&self) -> u64 {
+        self.coded_bits_with(&self.codes())
+    }
+
+    /// Like [`Self::coded_bits`], with the prefix codes already built by [`Self::codes`].
+    fn coded_bits_with(&self, codes: &[PrefixCode; 5]) -> u64 {
         self.extra_bits
             + self
                 .all()
                 .iter()
-                .zip(self.codes())
+                .zip(codes)
                 .map(|(histogram, code)| {
                     histogram
                         .iter()
@@ -962,16 +967,38 @@ fn choose_grouping(tokens: &[Token], xsize: usize, ysize: usize) -> Grouping {
         .unwrap_or_else(Grouping::single)
 }
 
-/// Exact size in bits of the image written by [`write_spatial`].
+/// Exact size in bits of the image written by [`write_spatial`]. Only the part ahead of the
+/// tokens is written out; the tokens are sized from each group's symbol counts and code widths.
 fn spatial_bits(tokens: &[Token], grouping: &Grouping, xsize: usize) -> u64 {
+    let histograms = grouping.histograms(tokens, xsize);
     let mut w = BitWriter::default();
-    write_spatial(&mut w, tokens, grouping, xsize);
-    w.bit_len()
+    let codes = write_spatial_header(&mut w, grouping, &histograms);
+    let token_bits: u64 = histograms
+        .iter()
+        .zip(&codes)
+        .map(|(histogram, codes)| histogram.coded_bits_with(codes))
+        .sum();
+    w.bit_len() + token_bits
 }
 
 /// Write a spatially coded image: no color cache, the entropy image when there are several
 /// groups, every group's five prefix codes, then the tokens.
 fn write_spatial(w: &mut BitWriter, tokens: &[Token], grouping: &Grouping, xsize: usize) {
+    let codes = write_spatial_header(w, grouping, &grouping.histograms(tokens, xsize));
+    let mut position = 0;
+    for &token in tokens {
+        write_token(w, &codes[grouping.group_at(position, xsize)], token);
+        position += token.len();
+    }
+}
+
+/// Write everything [`write_spatial`] puts ahead of the tokens and return the prefix codes of
+/// every group, built from the group's `histograms`.
+fn write_spatial_header(
+    w: &mut BitWriter,
+    grouping: &Grouping,
+    histograms: &[Histograms],
+) -> Vec<[PrefixCode; 5]> {
     w.put(0, 1);
     if grouping.groups > 1 {
         w.put(1, 1);
@@ -984,21 +1011,13 @@ fn write_spatial(w: &mut BitWriter, tokens: &[Token], grouping: &Grouping, xsize
     } else {
         w.put(0, 1);
     }
-    let codes: Vec<[PrefixCode; 5]> = grouping
-        .histograms(tokens, xsize)
-        .iter()
-        .map(Histograms::codes)
-        .collect();
+    let codes: Vec<[PrefixCode; 5]> = histograms.iter().map(Histograms::codes).collect();
     for group in &codes {
         for code in group {
             code.write_header(w);
         }
     }
-    let mut position = 0;
-    for &token in tokens {
-        write_token(w, &codes[grouping.group_at(position, xsize)], token);
-        position += token.len();
-    }
+    codes
 }
 
 /// Symbols counted per tile when clustering: green (literals and lengths), then distances.
@@ -1347,6 +1366,33 @@ mod tests {
             spatial_bits(&tokens, &grouping, xsize)
                 < spatial_bits(&tokens, &Grouping::single(), xsize)
         );
+    }
+
+    #[test]
+    fn spatial_bits_match_the_written_size() {
+        let img = palette_image(301, 157, 9, 0xC0FF_EE11);
+        let PngLayout::Indexed(palette) = PngLayout::for_images([&img]) else {
+            panic!("expected an indexed image");
+        };
+        let (symbols, xsize) = bundle_indices(&img, &palette, 1);
+        let ysize = symbols.len() / xsize;
+        let matcher = Matcher::new(&symbols, xsize);
+        let tokens = matcher.parse(
+            &[matcher.price(CostModel::initial(&symbols))],
+            &Grouping::single(),
+            &length_steps(),
+        );
+        let groupings = [
+            Grouping::single(),
+            cluster(&tokens, xsize, ysize, 2),
+            cluster(&tokens, xsize, ysize, 4),
+        ];
+        assert!(groupings[1].groups > 1);
+        for grouping in &groupings {
+            let mut w = BitWriter::default();
+            write_spatial(&mut w, &tokens, grouping, xsize);
+            assert_eq!(spatial_bits(&tokens, grouping, xsize), w.bit_len());
+        }
     }
 
     #[test]
