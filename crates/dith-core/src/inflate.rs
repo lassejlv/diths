@@ -362,7 +362,7 @@ fn blur(values: &mut [f32], w: usize, h: usize, sigma: f32) {
     }
 }
 
-/// What stays the same about one covered pixel of an [`InflateSurface`] while the light moves.
+/// What one pixel of an [`InflateSurface`] contributes whatever the light does.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SurfacePoint {
     /// Tone of the paper behind the shape (`1.0`, less under the ground shadow).
@@ -377,18 +377,37 @@ struct SurfacePoint {
     paint: f32,
 }
 
+impl SurfacePoint {
+    const PAPER: Self = Self {
+        background: 1.0,
+        coverage: 0.0,
+        normal: [0.0, 0.0, 1.0],
+        rim: 0.0,
+        paint: 1.0,
+    };
+}
+
 /// An [`InflateShape`] puffed up and ready to light: everything [`inflate_tones`] works out that
-/// does not depend on where the light is. Build it once and light it per frame with
-/// [`InflateSurface::lit`] when rendering a loop.
+/// does not depend on where the light is. A loop builds it once, calls [`InflateSurface::baked`]
+/// and lights it per frame with [`InflateSurface::lit`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct InflateSurface {
-    points: Vec<SurfacePoint>,
-    ambient: f32,
-    specular: f32,
+    width: usize,
+    height: usize,
+    params: InflateParams,
+    /// Smooth union of the shapes' distance fields.
+    field: Vec<f32>,
+    /// Height of the puffed surface (empty when the shapes cover nothing).
+    relief: Vec<f32>,
+    paint: Option<Vec<f32>>,
+    /// Centre and radii of the ground shadow's ellipse.
+    shadow: [f32; 4],
+    /// Every pixel's [`SurfacePoint`], once [`InflateSurface::baked`] has worked them out.
+    points: Option<Vec<SurfacePoint>>,
 }
 
 impl InflateSurface {
-    /// Merge the shapes, inflate them into a height field and take its normals.
+    /// Merge the shapes and inflate them into a height field.
     #[must_use]
     pub fn new(shape: &InflateShape, params: &InflateParams) -> Self {
         let (w, h) = (shape.width as usize, shape.height as usize);
@@ -404,66 +423,84 @@ impl InflateSurface {
             })
             .collect();
 
-        let mut height: Vec<f32> = field.iter().map(|&d| (-d).max(0.0)).collect();
-        let thickness = height.iter().copied().fold(0.0f32, f32::max);
-        let paper = SurfacePoint {
-            background: 1.0,
-            coverage: 0.0,
-            normal: [0.0, 0.0, 1.0],
-            rim: 0.0,
-            paint: 1.0,
-        };
-        let mut points = vec![paper; n];
-        let surface = |points| Self {
-            points,
-            ambient: params.ambient,
-            specular: params.specular,
-        };
-        if thickness <= 0.0 {
-            return surface(points);
-        }
-        blur(&mut height, w, h, (thickness * 0.18).max(1.0));
-        let peak = height.iter().copied().fold(0.0f32, f32::max).max(1e-6);
-        for z in &mut height {
-            let t = (*z / peak).min(1.0);
-            *z = params.depth * thickness * (1.0 - (1.0 - t) * (1.0 - t)).sqrt();
-        }
+        let mut relief: Vec<f32> = field.iter().map(|&d| (-d).max(0.0)).collect();
+        let thickness = relief.iter().copied().fold(0.0f32, f32::max);
+        let mut shadow = [0.0; 4];
+        if thickness > 0.0 {
+            blur(&mut relief, w, h, (thickness * 0.18).max(1.0));
+            let peak = relief.iter().copied().fold(0.0f32, f32::max).max(1e-6);
+            for z in &mut relief {
+                let t = (*z / peak).min(1.0);
+                *z = params.depth * thickness * (1.0 - (1.0 - t) * (1.0 - t)).sqrt();
+            }
 
-        // Ground shadow: a soft ellipse centred under the shape's footprint.
-        let (mut x0, mut x1, mut y1) = (w, 0usize, 0usize);
-        for (i, _) in field.iter().enumerate().filter(|&(_, &d)| d < 0.0) {
-            x0 = x0.min(i % w);
-            x1 = x1.max(i % w);
-            y1 = y1.max(i / w);
+            // Ground shadow: a soft ellipse centred under the shape's footprint.
+            let (mut x0, mut x1, mut y1) = (w, 0usize, 0usize);
+            for (i, _) in field.iter().enumerate().filter(|&(_, &d)| d < 0.0) {
+                x0 = x0.min(i % w);
+                x1 = x1.max(i % w);
+                y1 = y1.max(i / w);
+            }
+            let span = (x1.saturating_sub(x0) + 1) as f32;
+            shadow = [
+                (x0 + x1) as f32 * 0.5,
+                y1 as f32 - span * 0.02,
+                span * 0.46,
+                span * 0.11,
+            ];
+        } else {
+            relief.clear();
         }
-        let span = (x1.saturating_sub(x0) + 1) as f32;
-        let (scx, scy) = ((x0 + x1) as f32 * 0.5, y1 as f32 - span * 0.02);
-        let (srx, sry) = (span * 0.46, span * 0.11);
+        Self {
+            width: w,
+            height: h,
+            params: *params,
+            field,
+            relief,
+            paint: shape.paint.clone(),
+            shadow,
+            points: None,
+        }
+    }
 
-        let at = |x: usize, y: usize| height[y.min(h - 1) * w + x.min(w - 1)];
-        points
-            .par_chunks_mut(w.max(1))
-            .enumerate()
-            .for_each(|(y, row)| {
-                for (x, point) in row.iter_mut().enumerate() {
-                    let i = y * w + x;
-                    if params.ground_shadow > 0.0 {
-                        let (u, v) = ((x as f32 - scx) / srx, (y as f32 - scy) / sry);
-                        point.background -= params.ground_shadow * (-(u * u + v * v) * 1.6).exp();
-                    }
-                    point.coverage = (0.5 - field[i]).clamp(0.0, 1.0);
-                    if point.coverage <= 0.0 {
-                        continue;
-                    }
-                    let slope_x = (at(x + 1, y) - at(x.saturating_sub(1), y)) * 0.5;
-                    let slope_y = (at(x, y + 1) - at(x, y.saturating_sub(1))) * 0.5;
-                    let inv = 1.0 / (slope_x * slope_x + slope_y * slope_y + 1.0).sqrt();
-                    point.normal = [-slope_x * inv, -slope_y * inv, inv];
-                    point.rim = (1.0 - inv).max(0.0).powf(2.6) * params.rim;
-                    point.paint = shape.paint.as_ref().map_or(1.0, |p| p[i]);
-                }
-            });
-        surface(points)
+    /// Work out every pixel's normal, rim light and shadow now, so that lighting the surface
+    /// again and again (the frames of a loop) only pays for what the light changes.
+    #[must_use]
+    pub fn baked(mut self) -> Self {
+        if self.points.is_none() {
+            let points = (0..self.width * self.height)
+                .into_par_iter()
+                .map(|i| self.point(i))
+                .collect();
+            self.points = Some(points);
+        }
+        self
+    }
+
+    fn point(&self, i: usize) -> SurfacePoint {
+        if self.relief.is_empty() {
+            return SurfacePoint::PAPER;
+        }
+        let (w, h) = (self.width, self.height);
+        let (x, y) = (i % w, i / w);
+        let mut point = SurfacePoint::PAPER;
+        if self.params.ground_shadow > 0.0 {
+            let [scx, scy, srx, sry] = self.shadow;
+            let (u, v) = ((x as f32 - scx) / srx, (y as f32 - scy) / sry);
+            point.background -= self.params.ground_shadow * (-(u * u + v * v) * 1.6).exp();
+        }
+        point.coverage = (0.5 - self.field[i]).clamp(0.0, 1.0);
+        if point.coverage <= 0.0 {
+            return point;
+        }
+        let at = |x: usize, y: usize| self.relief[y.min(h - 1) * w + x.min(w - 1)];
+        let slope_x = (at(x + 1, y) - at(x.saturating_sub(1), y)) * 0.5;
+        let slope_y = (at(x, y + 1) - at(x, y.saturating_sub(1))) * 0.5;
+        let inv = 1.0 / (slope_x * slope_x + slope_y * slope_y + 1.0).sqrt();
+        point.normal = [-slope_x * inv, -slope_y * inv, inv];
+        point.rim = (1.0 - inv).max(0.0).powf(2.6) * self.params.rim;
+        point.paint = self.paint.as_ref().map_or(1.0, |p| p[i]);
+        point
     }
 
     /// Place the light and return the tone (`0.0` dark ..= `1.0` light) of each pixel by its
@@ -482,7 +519,10 @@ impl InflateSurface {
         let inv_hlen = 1.0 / (lx * lx + ly * ly + hz * hz).sqrt();
 
         move |i| {
-            let point = &self.points[i];
+            let point = self
+                .points
+                .as_ref()
+                .map_or_else(|| self.point(i), |points| points[i]);
             if point.coverage <= 0.0 {
                 return point.background;
             }
@@ -492,7 +532,7 @@ impl InflateSurface {
                 .max(0.0)
                 .powf(28.0);
             let lit = crate::shading::highlight_shoulder(
-                self.ambient + diffuse * 0.78 + spec * self.specular + point.rim,
+                self.params.ambient + diffuse * 0.78 + spec * self.params.specular + point.rim,
             );
             let surface = lit * point.paint;
             point.background + (surface - point.background) * point.coverage
@@ -512,7 +552,7 @@ pub fn inflate_tones(
 ) -> Vec<f32> {
     let surface = InflateSurface::new(shape, params);
     let tone = surface.lit(angle_deg, phase, amp);
-    (0..surface.points.len())
+    (0..surface.width * surface.height)
         .into_par_iter()
         .map(tone)
         .collect()

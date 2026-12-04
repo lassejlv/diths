@@ -218,7 +218,14 @@ pub fn generate_pattern(opts: &GenerateOptions) -> RgbaImage {
 /// does not depend on the phase is done once for all of them.
 #[must_use]
 pub fn generate_pattern_phases(opts: &GenerateOptions, phases: &[f32]) -> Vec<RgbaImage> {
-    let surface = (opts.pattern == Pattern::Inflate).then(|| inflate_surface(opts));
+    let surface = (opts.pattern == Pattern::Inflate).then(|| {
+        let surface = inflate_surface(opts);
+        if phases.len() > 1 {
+            surface.baked()
+        } else {
+            surface
+        }
+    });
     phases
         .par_iter()
         .map(|&phase| render_pattern(opts, phase, surface.as_ref()))
