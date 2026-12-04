@@ -490,11 +490,16 @@ fn frame_entries(delays: &[u32], changed: Option<&[u64]>, gif: bool) -> Vec<Fram
 
 enum AnimateSource {
     Procedural(Pattern),
-    Gif(PathBuf),
+    /// An animated file with every frame decoded (delays follow `--fps`; `--max-frames` and
+    /// `--reverse` are applied when the frames are loaded).
+    Gif(PathBuf, Vec<AnimFrame>),
     StaticBoil(PathBuf),
     Sequence(Vec<(PathBuf, Option<FrameTime>)>),
 }
 
+/// Work out what the inputs are. An animated file is decoded here, once, because telling it from
+/// a still (or a file whose frames do not all decode, which is boiled as a still) takes the whole
+/// decode.
 fn resolve_animate_source(args: &AnimateArgs) -> AnimateSource {
     if let Some(pat) = args.pattern {
         return AnimateSource::Procedural(pat);
@@ -511,12 +516,8 @@ fn resolve_animate_source(args: &AnimateArgs) -> AnimateSource {
         {
             return AnimateSource::Procedural(pat);
         }
-        if decode_animated_frames(first, None, Some(2))
-            .ok()
-            .flatten()
-            .is_some()
-        {
-            return AnimateSource::Gif(first.clone());
+        if let Ok(Some(frames)) = decode_animated_frames(first, args.fps, None) {
+            return AnimateSource::Gif(first.clone(), frames);
         }
         return AnimateSource::StaticBoil(first.clone());
     }
@@ -524,7 +525,8 @@ fn resolve_animate_source(args: &AnimateArgs) -> AnimateSource {
 }
 
 pub(crate) fn handle_animate(args: &AnimateArgs, as_json: bool) -> Result<()> {
-    let procedural = matches!(resolve_animate_source(args), AnimateSource::Procedural(_));
+    let source = resolve_animate_source(args);
+    let procedural = matches!(source, AnimateSource::Procedural(_));
     let mut recipe = args.flags.resolve_recipe_for(true, procedural)?;
     args.overlay.apply(&mut recipe)?;
     let overlay_frames = args
@@ -606,7 +608,6 @@ pub(crate) fn handle_animate(args: &AnimateArgs, as_json: bool) -> Result<()> {
         .into());
     }
 
-    let source = resolve_animate_source(args);
     let has_any_sweep = args.sweep_bias.is_some()
         || args.sweep_contrast.is_some()
         || args.sweep_brightness.is_some()
@@ -653,7 +654,7 @@ pub(crate) fn handle_animate(args: &AnimateArgs, as_json: bool) -> Result<()> {
 
     let source_label = match &source {
         AnimateSource::Procedural(p) => format!("animate:{}", p.id()),
-        AnimateSource::Gif(p) | AnimateSource::StaticBoil(p) => p.display().to_string(),
+        AnimateSource::Gif(p, _) | AnimateSource::StaticBoil(p) => p.display().to_string(),
         AnimateSource::Sequence(list) => format!("sequence({} files)", list.len()),
     };
     match &source {
@@ -697,7 +698,7 @@ pub(crate) fn handle_animate(args: &AnimateArgs, as_json: bool) -> Result<()> {
                 recipe.preprocess.height = None;
                 (w, h, requested_frames)
             }
-            AnimateSource::Gif(p) | AnimateSource::StaticBoil(p) => {
+            AnimateSource::Gif(p, _) | AnimateSource::StaticBoil(p) => {
                 let (w, h) = dith_core::input::image_dimensions(p)?;
                 (w, h, requested_frames)
             }
@@ -1069,14 +1070,16 @@ fn load_source_frames(
                 },
             )
         }
-        AnimateSource::Gif(path) => {
-            let mut decoded = decode_animated_frames(&path, args.fps, args.max_frames)?
-                .ok_or_else(|| {
-                    anyhow!(
-                        "'{}' does not contain multiple animation frames",
-                        path.display()
-                    )
-                })?;
+        AnimateSource::Gif(path, mut decoded) => {
+            if let Some(max_frames) = args.max_frames {
+                decoded.truncate(max_frames);
+            }
+            if decoded.len() < 2 {
+                return Err(anyhow!(
+                    "'{}' does not contain multiple animation frames",
+                    path.display()
+                ));
+            }
             if args.reverse {
                 decoded.reverse();
             }
