@@ -534,6 +534,10 @@ mod tests {
         assert!(is_newer_version("0.1.0", "v0.1.1"));
         assert!(!is_newer_version("0.2.0", "0.2.0"));
         assert!(!is_newer_version("0.2.0", "0.1.9"));
+        // Users on the last release from the old history (v1.1.0) must be offered 1.2.0.
+        assert!(is_newer_version("1.1.0", "v1.2.0"));
+        assert!(!is_newer_version("1.2.0", "v1.1.0"));
+        assert!(is_newer_version("0.9.9", "1.0.0"));
     }
 
     #[test]
