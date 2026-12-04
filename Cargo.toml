@@ -25,6 +25,7 @@ serde_json = "1"
 tempfile = "3"
 thiserror = "2"
 zopfli = { version = "0.8", default-features = false, features = ["std", "zlib"] }
+zune-jpeg = "0.5"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
