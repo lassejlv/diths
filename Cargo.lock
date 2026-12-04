@@ -301,6 +301,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "zopfli",
+ "zune-jpeg",
 ]
 
 [[package]]
