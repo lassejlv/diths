@@ -9,10 +9,9 @@ use image::AnimationDecoder;
 use image::codecs::gif::GifDecoder;
 use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
-use rayon::prelude::*;
 
 use super::{AnimFrame, ProceduralMotion};
-use crate::generate::{GenerateOptions, generate_pattern};
+use crate::generate::{GenerateOptions, generate_pattern_phases};
 
 /// Generate seamlessly looping procedural frames in parallel with easing, cycles, and phase offset.
 #[must_use]
@@ -23,19 +22,17 @@ pub fn generate_procedural_frames(
     let count = motion.frame_count.max(1);
     let delay_ms = (1000 / motion.fps.clamp(1, 60)).max(16);
 
-    (0..count)
-        .into_par_iter()
+    let phases: Vec<f32> = (0..count)
         .map(|i| {
             let linear_t = i as f32 / count as f32;
             let eased = motion.easing.apply(linear_t, motion.easing_steps);
             let directed = if motion.reverse { 1.0 - eased } else { eased };
-            let mut opts = base_opts.clone();
-            opts.phase = (motion.phase_offset + directed * motion.cycles).rem_euclid(1.0);
-            AnimFrame {
-                image: generate_pattern(&opts),
-                delay_ms,
-            }
+            (motion.phase_offset + directed * motion.cycles).rem_euclid(1.0)
         })
+        .collect();
+    generate_pattern_phases(base_opts, &phases)
+        .into_iter()
+        .map(|image| AnimFrame { image, delay_ms })
         .collect()
 }
 

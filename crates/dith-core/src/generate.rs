@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::color::{Oklab, Rgb};
-use crate::inflate::{InflateParams, InflateShape, inflate_tones};
+use crate::inflate::{InflateParams, InflateShape, InflateSurface};
 use crate::rng::SplitMix64;
 use crate::shading::highlight_shoulder;
 
@@ -211,9 +211,37 @@ impl Default for GenerateOptions {
 /// Render a procedural source image ready to enter the preprocess + dither pipeline.
 #[must_use]
 pub fn generate_pattern(opts: &GenerateOptions) -> RgbaImage {
+    render_pattern(opts, opts.phase, None)
+}
+
+/// Render `opts` once per entry of `phases` (in place of `opts.phase`), in parallel. Work that
+/// does not depend on the phase is done once for all of them.
+#[must_use]
+pub fn generate_pattern_phases(opts: &GenerateOptions, phases: &[f32]) -> Vec<RgbaImage> {
+    let surface = (opts.pattern == Pattern::Inflate).then(|| inflate_surface(opts));
+    phases
+        .par_iter()
+        .map(|&phase| render_pattern(opts, phase, surface.as_ref()))
+        .collect()
+}
+
+/// The `inflate` pattern's shape (a centred disc when none fits the canvas), ready to light.
+fn inflate_surface(opts: &GenerateOptions) -> InflateSurface {
+    let (w, h) = (opts.width.max(1), opts.height.max(1));
+    match &opts.shape {
+        Some(s) if (s.width, s.height) == (w, h) => InflateSurface::new(s, &opts.inflate),
+        _ => InflateSurface::new(&InflateShape::default_disc(w, h), &opts.inflate),
+    }
+}
+
+fn render_pattern(
+    opts: &GenerateOptions,
+    phase: f32,
+    surface: Option<&InflateSurface>,
+) -> RgbaImage {
     let w = opts.width.max(1);
     let h = opts.height.max(1);
-    let phase = opts.phase.rem_euclid(1.0);
+    let phase = phase.rem_euclid(1.0);
     let amp = opts.motion_amplitude.clamp(0.0, 4.0);
     let stops: Vec<Oklab> = if opts.stops.len() >= 2 {
         opts.stops.iter().map(|c| c.to_oklab()).collect()
@@ -232,17 +260,16 @@ pub fn generate_pattern(opts: &GenerateOptions) -> RgbaImage {
         Pattern::Plasma => render_plasma(w, h, opts.frequency, phase, amp, &stops),
         Pattern::Checkerboard => render_checkerboard(w, h, opts.frequency, phase, amp, &stops),
         Pattern::Inflate => {
-            let fallback;
-            let shape = match &opts.shape {
-                Some(s) if (s.width, s.height) == (w, h) => s.as_ref(),
-                _ => {
-                    fallback = InflateShape::default_disc(w, h);
-                    &fallback
-                }
+            let built;
+            let surface = if let Some(surface) = surface {
+                surface
+            } else {
+                built = inflate_surface(opts);
+                &built
             };
-            let tones = inflate_tones(shape, opts.angle, phase, amp, &opts.inflate);
+            let tone = surface.lit(opts.angle, phase, amp);
             render_parallel(w, h, |x, y| {
-                sample_stops(&stops, tones[(y * w + x) as usize])
+                sample_stops(&stops, tone((y * w + x) as usize))
             })
         }
     }
@@ -637,6 +664,55 @@ fn value_noise_2d(x: f32, y: f32, seed: u64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rendering_many_phases_at_once_matches_one_phase_at_a_time() {
+        let two_discs = [(20.0, 16.0), (30.0, 18.0)].map(|(cx, cy): (f32, f32)| {
+            RgbaImage::from_fn(48, 32, |x, y| {
+                let d = (x as f32 - cx).hypot(y as f32 - cy) - 9.0;
+                image::Rgba([0, 0, 0, ((0.5 - d).clamp(0.0, 1.0) * 255.0) as u8])
+            })
+        });
+        let shape = InflateShape::from_images(&two_discs, crate::inflate::ShapeChannel::Alpha);
+        let phases = [0.0, 0.25, 0.6, 0.999, 1.5];
+        for (pattern, shape) in [
+            (Pattern::Inflate, Some(Arc::new(shape))),
+            (Pattern::Inflate, None),
+            (Pattern::Sphere, None),
+            (Pattern::Waves, None),
+        ] {
+            let opts = GenerateOptions {
+                pattern,
+                width: 48,
+                height: 32,
+                shape,
+                inflate: InflateParams {
+                    blend: 6.0,
+                    ground_shadow: 0.4,
+                    ..InflateParams::default()
+                },
+                ..Default::default()
+            };
+            let one_at_a_time: Vec<RgbaImage> = phases
+                .iter()
+                .map(|&phase| {
+                    generate_pattern(&GenerateOptions {
+                        phase,
+                        ..opts.clone()
+                    })
+                })
+                .collect();
+            assert_eq!(
+                generate_pattern_phases(&opts, &phases),
+                one_at_a_time,
+                "pattern {pattern:?}"
+            );
+            assert_ne!(
+                one_at_a_time[0], one_at_a_time[1],
+                "the phase moves {pattern:?}"
+            );
+        }
+    }
 
     #[test]
     fn all_patterns_render_requested_dimensions() {
