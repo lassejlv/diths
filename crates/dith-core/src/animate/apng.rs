@@ -43,7 +43,7 @@ pub fn encode_apng(frames: &[AnimFrame], loops: u32, optimize: bool) -> Result<V
     let mut stored: Vec<ApngFrame> = (0..frames.len())
         .into_par_iter()
         .map(|i| {
-            let cur = &frames[i].image;
+            let cur: &RgbaImage = &frames[i].image;
             let (x, y, rw, rh) = i
                 .checked_sub(1)
                 .map_or((0, 0, w, h), |p| changed_region(&frames[p].image, cur));
@@ -56,7 +56,7 @@ pub fn encode_apng(frames: &[AnimFrame], loops: u32, optimize: bool) -> Result<V
         })
         .collect();
     let layout = blend_unchanged_over(
-        PngLayout::for_images(frames.iter().map(|f| &f.image)),
+        PngLayout::for_images(frames.iter().map(|f| &*f.image)),
         frames,
         &mut stored,
     );
@@ -260,7 +260,7 @@ mod tests {
                     }
                 }
                 AnimFrame {
-                    image,
+                    image: image.into(),
                     delay_ms: 80,
                 }
             })
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn apng_rejects_mixed_frame_sizes() {
         let frames = [(16, 16), (32, 16)].map(|(w, h)| AnimFrame {
-            image: RgbaImage::new(w, h),
+            image: RgbaImage::new(w, h).into(),
             delay_ms: 80,
         });
         let err = encode_apng(&frames, 0, false).unwrap_err().to_string();
@@ -300,7 +300,7 @@ mod tests {
                 }
                 image.put_pixel(19, 11, wash);
                 AnimFrame {
-                    image,
+                    image: image.into(),
                     delay_ms: 80,
                 }
             })

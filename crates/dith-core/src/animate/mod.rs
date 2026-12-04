@@ -3,6 +3,7 @@
 use std::f32::consts::PI;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::Arc;
 
 use anyhow::Result;
 use image::RgbaImage;
@@ -426,9 +427,12 @@ pub struct ProceduralMotion {
 }
 
 /// A single RGBA animation frame paired with its display delay in milliseconds.
+///
+/// The image is shared, so repeating a frame (a hold, the way back of a ping-pong, every frame of
+/// a boiled still) copies no pixels, and frames that share an image are prepared and dithered once.
 #[derive(Debug, Clone)]
 pub struct AnimFrame {
-    pub image: RgbaImage,
+    pub image: Arc<RgbaImage>,
     pub delay_ms: u32,
 }
 
@@ -574,7 +578,7 @@ mod tests {
                     }
                 }
                 AnimFrame {
-                    image: img,
+                    image: img.into(),
                     delay_ms: 100,
                 }
             })
@@ -591,7 +595,7 @@ mod tests {
 
     #[test]
     fn ping_pong_and_holds_preserve_expected_delays() {
-        let img = RgbaImage::from_pixel(4, 4, Rgba([0, 0, 0, 255]));
+        let img = Arc::new(RgbaImage::from_pixel(4, 4, Rgba([0, 0, 0, 255])));
         let mut frames = vec![
             AnimFrame {
                 image: img.clone(),
@@ -663,7 +667,7 @@ mod test_support {
             assert_eq!(decoded.len(), frames.len());
             for (i, (dec, frame)) in decoded.iter().zip(frames).enumerate() {
                 assert_eq!(
-                    dec, &frame.image,
+                    dec, &*frame.image,
                     "APNG frame {i} differs after decode (optimize: {optimize})"
                 );
             }

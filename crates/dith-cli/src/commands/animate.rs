@@ -2,6 +2,7 @@
 
 use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Result, anyhow};
 use clap::{Args, ValueEnum};
@@ -1082,13 +1083,8 @@ fn load_source_frames(
             decoded
         }
         AnimateSource::StaticBoil(path) => {
-            let img = load_input_image(&path, Some(&recipe.preprocess))?;
-            (0..requested_frames)
-                .map(|_| AnimFrame {
-                    image: img.clone(),
-                    delay_ms,
-                })
-                .collect()
+            let image = Arc::new(load_input_image(&path, Some(&recipe.preprocess))?);
+            vec![AnimFrame { image, delay_ms }; requested_frames]
         }
         AnimateSource::Sequence(paths) => {
             let mut loaded = paths
@@ -1096,7 +1092,7 @@ fn load_source_frames(
                 .map(|(p, time)| {
                     let img = load_input_image(p, Some(&recipe.preprocess))?;
                     Ok(AnimFrame {
-                        image: img,
+                        image: Arc::new(img),
                         delay_ms: time.map_or(Ok(delay_ms), |t| t.to_ms(fps))?,
                     })
                 })
