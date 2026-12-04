@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use image::AnimationDecoder;
@@ -32,7 +33,7 @@ pub fn generate_procedural_frames(
             let mut opts = base_opts.clone();
             opts.phase = (motion.phase_offset + directed * motion.cycles).rem_euclid(1.0);
             AnimFrame {
-                image: generate_pattern(&opts),
+                image: Arc::new(generate_pattern(&opts)),
                 delay_ms,
             }
         })
@@ -134,7 +135,7 @@ fn convert_image_frames(
             // Browsers treat 0ms frames as ~100ms; clamp to sensible minimum 20ms.
             let delay_ms = override_delay.unwrap_or(if raw_ms < 20 { 100 } else { raw_ms });
             AnimFrame {
-                image: frame.into_buffer(),
+                image: Arc::new(frame.into_buffer()),
                 delay_ms,
             }
         })
