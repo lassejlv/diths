@@ -477,6 +477,16 @@ impl InflateSurface {
         self
     }
 
+    /// Whether the shape reaches the pixel at row-major index `i`. The tone of every other pixel
+    /// is the same wherever the light is.
+    #[must_use]
+    pub fn covers(&self, i: usize) -> bool {
+        match &self.points {
+            Some(points) => points[i].coverage > 0.0,
+            None => self.point(i).coverage > 0.0,
+        }
+    }
+
     fn point(&self, i: usize) -> SurfacePoint {
         if self.relief.is_empty() {
             return SurfacePoint::PAPER;
