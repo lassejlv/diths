@@ -1,6 +1,7 @@
 //! Indexed color layouts shared by the PNG, APNG, GIF and WebP encoders.
 
 use image::RgbaImage;
+use rayon::prelude::*;
 
 use crate::encode::png_optimize::{SIGNATURE, write_chunk};
 
@@ -124,18 +125,22 @@ impl PngLayout {
         let lead = usize::from(filter_bytes);
         match self {
             Self::Indexed(palette) => {
-                let indices = palette_indices(img, palette);
+                let lookup = ColorIndex::from_palette(palette);
                 let depth = usize::from(self.bit_depth());
                 let per_byte = 8 / depth;
                 let row_bytes = lead + width.div_ceil(per_byte);
                 let mut out = vec![0u8; row_bytes * img.height() as usize];
-                for (row, out_row) in indices.chunks(width.max(1)).zip(out.chunks_mut(row_bytes)) {
-                    for (group, byte) in row.chunks(per_byte).zip(&mut out_row[lead..]) {
-                        for (k, &index) in group.iter().enumerate() {
-                            *byte |= index << (8 - depth * (k + 1));
+                pixels
+                    .par_chunks(width.max(1))
+                    .zip(out.par_chunks_mut(row_bytes))
+                    .for_each(|(row, out_row)| {
+                        let mut run = lookup.runs(palette);
+                        for (group, byte) in row.chunks(per_byte).zip(&mut out_row[lead..]) {
+                            for (k, &px) in group.iter().enumerate() {
+                                *byte |= run.index(px) << (8 - depth * (k + 1));
+                            }
                         }
-                    }
-                }
+                    });
                 out
             }
             Self::Rgb | Self::Rgba => {
@@ -226,20 +231,91 @@ impl ColorIndex {
         let slot = self.slot(key);
         self.slots[slot] = (key, u16::from(index));
     }
+
+    /// A lookup into this index of `palette` for one stretch of pixels.
+    fn runs(&self, palette: &[[u8; 4]]) -> RunLookup<'_> {
+        RunLookup {
+            colors: self,
+            last: (palette.first().copied().unwrap_or_default(), 0),
+        }
+    }
 }
+
+/// Palette index lookup that remembers the previous pixel: dithered output repeats colors in runs,
+/// and a repeat skips the hash probe.
+struct RunLookup<'a> {
+    colors: &'a ColorIndex,
+    last: ([u8; 4], u8),
+}
+
+impl RunLookup<'_> {
+    /// The palette index of `px`, or 0 for a color that is not in the palette.
+    fn index(&mut self, px: [u8; 4]) -> u8 {
+        if px != self.last.0 {
+            self.last = (px, self.colors.get(px).unwrap_or(0));
+        }
+        self.last.1
+    }
+}
+
+/// Pixels handed to one task when an image is indexed in parallel.
+const INDEX_CHUNK: usize = 1 << 16;
 
 /// The palette index of every pixel of `img`, whose colors must all be in `palette`.
 pub(crate) fn palette_indices(img: &RgbaImage, palette: &[[u8; 4]]) -> Vec<u8> {
     let lookup = ColorIndex::from_palette(palette);
     let (pixels, _) = img.as_raw().as_chunks::<4>();
-    let mut last = (palette.first().copied().unwrap_or_default(), 0u8);
+    let mut indices = vec![0u8; pixels.len()];
     pixels
-        .iter()
-        .map(|&px| {
-            if px != last.0 {
-                last = (px, lookup.get(px).unwrap_or(0));
+        .par_chunks(INDEX_CHUNK)
+        .zip(indices.par_chunks_mut(INDEX_CHUNK))
+        .for_each(|(pixels, indices)| {
+            let mut run = lookup.runs(palette);
+            for (index, &px) in indices.iter_mut().zip(pixels) {
+                *index = run.index(px);
             }
-            last.1
-        })
-        .collect()
+        });
+    indices
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgba;
+
+    #[test]
+    fn parallel_indices_and_scanlines_match_a_pixel_by_pixel_lookup() {
+        for colors in [2u32, 3, 5, 17] {
+            let palette: Vec<[u8; 4]> = (0..colors as u8)
+                .map(|i| [i * 13, 255 - i * 7, i, 255])
+                .collect();
+            let img = RgbaImage::from_fn(331, 211, |x, y| {
+                Rgba(palette[((x * x + 3 * y + x * y / 7) % colors) as usize])
+            });
+            assert!(img.as_raw().len() / 4 > INDEX_CHUNK);
+            let layout = PngLayout::for_images([&img]);
+            let PngLayout::Indexed(ordered) = &layout else {
+                panic!("expected an indexed layout");
+            };
+            let expected: Vec<u8> = img
+                .pixels()
+                .map(|px| ordered.iter().position(|c| *c == px.0).unwrap() as u8)
+                .collect();
+            assert_eq!(palette_indices(&img, ordered), expected);
+
+            let depth = usize::from(layout.bit_depth());
+            let mut packed = Vec::new();
+            for row in expected.chunks(331) {
+                packed.push(0);
+                for group in row.chunks(8 / depth) {
+                    let mut byte = 0;
+                    for (k, &index) in group.iter().enumerate() {
+                        byte |= index << (8 - depth * (k + 1));
+                    }
+                    packed.push(byte);
+                }
+            }
+            assert_eq!(layout.unfiltered_scanlines(&img), packed);
+        }
+    }
 }
