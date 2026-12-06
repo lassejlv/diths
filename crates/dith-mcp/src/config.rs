@@ -32,6 +32,9 @@ pub struct Limits {
     pub fetch_timeout: Duration,
     /// Tool calls rendered at the same time; later calls wait their turn.
     pub max_concurrent_jobs: usize,
+    /// `/mcp` requests handled at once, waiting ones included; more are refused with 503 so a
+    /// burst cannot queue unbounded request bodies in memory.
+    pub max_in_flight: usize,
 }
 
 impl Default for Limits {
@@ -47,6 +50,7 @@ impl Default for Limits {
             max_anim_pixels: 48_000_000,
             fetch_timeout: Duration::from_secs(15),
             max_concurrent_jobs: 2,
+            max_in_flight: 16,
         }
     }
 }
@@ -116,6 +120,7 @@ impl Config {
                 d.fetch_timeout.as_secs(),
             )?),
             max_concurrent_jobs: parse(&get, "DITH_MCP_MAX_CONCURRENT", d.max_concurrent_jobs)?,
+            max_in_flight: parse(&get, "DITH_MCP_MAX_IN_FLIGHT", d.max_in_flight)?,
         };
         for (key, zero) in [
             ("DITH_MCP_MAX_BODY_MB", limits.max_body_bytes == 0),
@@ -131,6 +136,7 @@ impl Config {
                 limits.fetch_timeout.is_zero(),
             ),
             ("DITH_MCP_MAX_CONCURRENT", limits.max_concurrent_jobs == 0),
+            ("DITH_MCP_MAX_IN_FLIGHT", limits.max_in_flight == 0),
         ] {
             if zero {
                 bail!("{key} is too small");
@@ -209,11 +215,13 @@ mod tests {
             ("DITH_MCP_MAX_BODY_MB", "8"),
             ("DITH_MCP_MAX_OUTPUT_DIM", "1024"),
             ("DITH_MCP_FETCH_TIMEOUT_SECS", "5"),
+            ("DITH_MCP_MAX_IN_FLIGHT", "4"),
         ])
         .unwrap();
         assert_eq!(c.limits.max_body_bytes, 8 * 1024 * 1024);
         assert_eq!(c.limits.max_output_dim, 1024);
         assert_eq!(c.limits.fetch_timeout, Duration::from_secs(5));
+        assert_eq!(c.limits.max_in_flight, 4);
     }
 
     #[test]

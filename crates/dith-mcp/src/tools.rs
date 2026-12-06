@@ -14,7 +14,6 @@ use dith_core::color::Rgb;
 use dith_core::encode::{OutputFormat, encode_image};
 use dith_core::generate::{GenerateOptions, Pattern, generate_pattern};
 use dith_core::histogram::ColorUsage;
-use dith_core::palette::Palette;
 use dith_core::preprocess::plan_dimensions;
 use dith_core::recipe::{DitherRecipe, run_pipeline, run_pipeline_owned};
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -29,7 +28,7 @@ use tokio::sync::Semaphore;
 use crate::config::Limits;
 use crate::error::ToolError;
 use crate::input::{Fetcher, ImageSource, decode_image};
-use crate::params::{DitherParams, fit_still_output, reject_unknown};
+use crate::params::{DitherParams, fit_still_output, hex_colors, reject_unknown};
 
 const INSTRUCTIONS: &str = "dith renders deterministic dithered images: 1-bit, halftone, Risograph, Game Boy, PICO-8 and other retro or print looks. \
 Start from a preset (call `list` with kind \"presets\"), then override single values such as palette, pixel_size or contrast. \
@@ -355,11 +354,15 @@ impl DithServer {
         let source = ImageSource::from_args(args.image.as_deref(), args.image_url.as_deref())?;
         let mut recipe = args.dither.recipe(false)?;
         let explicit_size = args.dither.sets_size();
+        // The base64 argument is copied into `source`; free the original before the wait for a
+        // render slot, and `source` itself once its bytes are decoded.
+        drop(args);
         let bytes = source.load(&self.state.fetcher, &self.state.limits).await?;
         let label = match &source {
             ImageSource::Base64(_) => "base64".to_string(),
             ImageSource::Url(url) => url.to_string(),
         };
+        drop(source);
         let limits = self.state.limits.clone();
         self.render(move || {
             let src = decode_image(&bytes, &limits)?;
@@ -479,8 +482,8 @@ impl DithServer {
         opts.motion_amplitude = motion_amplitude;
         let canvas = (opts.width, opts.height);
         let planned = plan_dimensions(canvas.0, canvas.1, &recipe.preprocess);
-        let largest =
-            u64::from(canvas.0 * canvas.1).max(u64::from(planned.0) * u64::from(planned.1));
+        let largest = (u64::from(canvas.0) * u64::from(canvas.1))
+            .max(u64::from(planned.0) * u64::from(planned.1));
         if canvas.0.max(canvas.1).max(planned.0).max(planned.1) > limits.max_anim_dim {
             return Err(ToolError::too_large(
                 format!(
@@ -595,7 +598,7 @@ fn generate_options(
         ));
     }
     let stops = match &canvas.stops {
-        Some(spec) => Palette::from_hex_list(spec)?.colors().to_vec(),
+        Some(spec) => hex_colors("stops", spec)?,
         None => vec![Rgb::from_u32(0x0A0A0D), Rgb::from_u32(0xF7F7F9)],
     };
     let width = recipe

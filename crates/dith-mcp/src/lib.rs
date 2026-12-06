@@ -21,6 +21,7 @@ use rmcp::transport::streamable_http_server::session::never::NeverSessionManager
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use serde_json::json;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 pub use crate::config::{Config, Limits};
@@ -49,7 +50,12 @@ pub fn router(config: &Config, shutdown: CancellationToken) -> Result<Router> {
         mcp_config,
     );
 
-    let mut mcp_routes = Router::new().route_service("/mcp", mcp);
+    // Layers run outermost-last: the bearer check (when set) runs before a request takes an
+    // in-flight slot, so unauthenticated traffic cannot fill them.
+    let in_flight = Arc::new(Semaphore::new(config.limits.max_in_flight));
+    let mut mcp_routes = Router::new()
+        .route_service("/mcp", mcp)
+        .layer(middleware::from_fn_with_state(in_flight, limit_in_flight));
     if let Some(token) = &config.token {
         let token: Arc<str> = Arc::from(token.as_str());
         mcp_routes = mcp_routes.layer(middleware::from_fn_with_state(token, require_bearer));
@@ -127,6 +133,23 @@ async fn require_bearer(State(token): State<Arc<str>>, request: Request, next: N
         Json(json!({ "error": "unauthorized", "message": "send Authorization: Bearer <token>" })),
     )
         .into_response()
+}
+
+/// Refuse a request with 503 when `max_in_flight` `/mcp` requests are already being handled.
+async fn limit_in_flight(
+    State(slots): State<Arc<Semaphore>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Ok(_slot) = slots.try_acquire_owned() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(header::RETRY_AFTER, "5")],
+            Json(json!({ "error": "busy", "message": "server busy, retry shortly" })),
+        )
+            .into_response();
+    };
+    next.run(request).await
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {

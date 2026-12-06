@@ -93,6 +93,7 @@ Settings, all optional:
 | `DITH_MCP_MAX_ANIM_DIM` / `DITH_MCP_MAX_ANIM_FRAMES` / `DITH_MCP_MAX_ANIM_PIXELS` | `1024` / `240` / `48000000` | Animation canvas, frame count and total pixel budget |
 | `DITH_MCP_FETCH_TIMEOUT_SECS` | `15` | Download timeout for `image_url` |
 | `DITH_MCP_MAX_CONCURRENT` | `2` | Renders at once; later calls queue |
+| `DITH_MCP_MAX_IN_FLIGHT` | `16` | `/mcp` requests handled at once, queued ones included; more get HTTP 503 |
 | `RUST_LOG` | `info,rmcp=warn` | Log filter |
 
 `image_url` must be https and resolve to a public address; SVG input and the `inflate` generator stay CLI-only, because they read files.

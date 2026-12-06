@@ -201,7 +201,7 @@ impl DitherParams {
         };
 
         if let Some(spec) = &self.colors {
-            recipe.palette = PaletteSpec::Colors(Palette::from_hex_list(spec)?.colors().to_vec());
+            recipe.palette = PaletteSpec::Colors(hex_colors("colors", spec)?);
         } else if let Some(n) = self.auto_palette {
             recipe.palette = PaletteSpec::Adaptive(n);
         } else if let Some(name) = &self.palette {
@@ -271,6 +271,29 @@ impl DitherParams {
         recipe.validate_static_palette()?;
         Ok(recipe)
     }
+}
+
+/// Most colors accepted in `colors` or `stops`. Larger palettes lose the engine's nearest-color
+/// grid and fall back to a linear scan per pixel, so a long list could pin a render worker for
+/// hours.
+pub const MAX_HEX_COLORS: usize = 256;
+
+/// Parse a hex color list for `field`, refusing more than [`MAX_HEX_COLORS`] colors.
+///
+/// # Errors
+/// Returns [`ToolError`] for bad hex colors, fewer than two colors, or too many.
+pub fn hex_colors(field: &str, spec: &str) -> Result<Vec<Rgb>, ToolError> {
+    let count = spec
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|s| !s.is_empty())
+        .count();
+    if count > MAX_HEX_COLORS {
+        return Err(ToolError::too_large(
+            format!("'{field}' has {count} colors; this server accepts at most {MAX_HEX_COLORS}"),
+            format!("Pass at most {MAX_HEX_COLORS} hex colors."),
+        ));
+    }
+    Ok(Palette::from_hex_list(spec)?.colors().to_vec())
 }
 
 fn set<T>(slot: &mut T, value: Option<T>) {
@@ -536,6 +559,25 @@ mod tests {
         assert_eq!(code(json!({ "scale": 100.0 })), "INVALID_ARGUMENT");
         assert_eq!(code(json!({ "width": 0 })), "INVALID_ARGUMENT");
         assert_eq!(code(json!({ "background": "white" })), "INVALID_ARGUMENT");
+    }
+
+    #[test]
+    fn colors_are_capped() {
+        let list = |n: usize| {
+            (0..n)
+                .map(|i| format!("#{i:06x}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let r = params(json!({ "colors": list(MAX_HEX_COLORS) }))
+            .recipe(false)
+            .unwrap();
+        assert!(matches!(r.palette, PaletteSpec::Colors(ref c) if c.len() == MAX_HEX_COLORS));
+        let err = params(json!({ "colors": list(MAX_HEX_COLORS + 1) }))
+            .recipe(false)
+            .unwrap_err();
+        assert_eq!(err.code, "LIMIT_EXCEEDED");
+        assert!(err.message.contains("colors"));
     }
 
     #[test]
