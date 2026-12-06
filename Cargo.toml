@@ -11,6 +11,8 @@ readme = "README.md"
 
 [workspace.dependencies]
 anyhow = "1"
+axum = "0.8"
+base64 = "0.23"
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 crossterm = "0.29"
 dith-core = { path = "crates/dith-core" }
@@ -19,11 +21,19 @@ gif = "0.14"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 png = "0.18"
 rayon = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 resvg = { version = "0.50", default-features = false }
+rmcp = { version = "3.12", default-features = false, features = ["server", "macros", "schemars", "transport-streamable-http-server"] }
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+url = "2"
 zopfli = { version = "0.8", default-features = false, features = ["std", "zlib"] }
 zune-jpeg = "0.5"
 
