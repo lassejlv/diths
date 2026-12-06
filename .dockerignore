@@ -1,0 +1,8 @@
+target/
+.git/
+.github/
+.dith/
+assets/
+skills/
+**/*.png
+**/*.gif
