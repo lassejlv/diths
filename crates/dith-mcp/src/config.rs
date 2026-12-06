@@ -88,15 +88,13 @@ impl Config {
         };
         let port: u16 = parse(&get, "PORT", 8080)?;
         let token = get(TOKEN_ENV);
-        let allowed_hosts = get("DITH_MCP_ALLOWED_HOSTS")
-            .map(|v| {
-                v.split(',')
-                    .map(str::trim)
-                    .filter(|h| !h.is_empty())
-                    .map(String::from)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let allowed_hosts = get("DITH_MCP_ALLOWED_HOSTS").map_or_else(Vec::new, |v| {
+            v.split(',')
+                .map(str::trim)
+                .filter(|h| !h.is_empty())
+                .map(String::from)
+                .collect()
+        });
 
         let d = Limits::default();
         let mb = |key: &str, default: usize| -> Result<usize> {
