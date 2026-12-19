@@ -8,6 +8,7 @@
     "test": "bun run build && bun test"
   },
   "dependencies": {
+    "@stacksjs/ts-svg": "0.1.8",
     "diths": "workspace:*"
   }
 }

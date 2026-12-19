@@ -6,7 +6,7 @@ import { composeContactSheet, SHOWCASE_ALGORITHMS } from "./core/compare.ts";
 import { Palette as CorePalette } from "./core/palette/palette.ts";
 import { colorHistogram, runPipeline } from "./core/pipeline.ts";
 import { planDimensions } from "./core/preprocess/index.ts";
-import { cloneRecipe, recipeToPlain } from "./core/recipe.ts";
+import { cloneRecipe, recipeToPlain, stripPhotoPrep } from "./core/recipe.ts";
 import type { Image, ResolvedRecipe } from "./core/types.ts";
 import * as engine from "./engine.ts";
 import { invalid, toDithError } from "./errors.ts";
@@ -27,7 +27,12 @@ function splitBaseOptions(options: CompareOptions): Record<string, unknown> {
   return out;
 }
 
-export async function runCompare(input: Input | null | undefined, options: CompareOptions): Promise<CompareResult> {
+interface ComparisonPlan {
+  basePlain: Recipe;
+  variants: Array<{ label: string; recipe: ResolvedRecipe }>;
+}
+
+export function planComparison(options: CompareOptions, procedural: boolean, saved?: Map<string, Recipe>): ComparisonPlan {
   const tileMaxDim = options.tileMaxDim ?? 360;
   if (!Number.isInteger(tileMaxDim) || tileMaxDim < 16 || tileMaxDim > 4096) {
     throw invalid("tileMaxDim", `must be an integer in 16..=4096 (got ${String(tileMaxDim)})`);
@@ -42,7 +47,6 @@ export async function runCompare(input: Input | null | undefined, options: Compa
     throw invalid("pattern", `unknown generator '${String(options.pattern)}'`, GENERATORS);
   }
 
-  const procedural = input === null || input === undefined;
   const basePlain = (() => {
     try {
       return buildRecipe(splitBaseOptions(options), procedural);
@@ -52,8 +56,54 @@ export async function runCompare(input: Input | null | undefined, options: Compa
   })();
   const base = engine.resolvePlainRecipe(basePlain);
 
+  const variants: Array<{ label: string; recipe: ResolvedRecipe }> = [];
+  try {
+    if (options.presets?.length) {
+      for (const name of options.presets) {
+        const plain = saved?.get(name) ?? engine.preset(name, procedural);
+        const resolved = engine.resolvePlainRecipe(plain);
+        if (procedural) stripPhotoPrep(resolved);
+        if (base.export.optimize) resolved.export.optimize = true;
+        if (options.inkBelow !== undefined) resolved.dither.ink_below = options.inkBelow;
+        if (options.paperAbove !== undefined) resolved.dither.paper_above = options.paperAbove;
+        if (options.inkLines !== undefined) resolved.dither.ink_lines = options.inkLines;
+        variants.push({ label: resolved.preset ?? name, recipe: resolved });
+      }
+    } else if (options.algorithms?.length) {
+      const validAlgorithms = CHOICES.algorithm;
+      for (const alg of options.algorithms) {
+        if (!validAlgorithms.includes(alg)) throw invalid("algorithms", `'${String(alg)}' is not one of the choices`, validAlgorithms);
+        const next = cloneRecipe(base);
+        next.dither.algorithm = alg;
+        variants.push({ label: alg, recipe: next });
+      }
+    } else if (options.palettes?.length) {
+      for (const name of options.palettes) {
+        CorePalette.byName(name);
+        const next = cloneRecipe(base);
+        next.palette = { mode: "builtin", value: name };
+        variants.push({ label: name, recipe: next });
+      }
+    } else {
+      for (const alg of SHOWCASE_ALGORITHMS) {
+        const next = cloneRecipe(base);
+        next.dither.algorithm = alg;
+        variants.push({ label: alg, recipe: next });
+      }
+    }
+
+    return { basePlain, variants };
+  } catch (err) {
+    throw apiError(toDithError(err));
+  }
+}
+
+export async function runCompare(input: Input | null | undefined, options: CompareOptions, plan: ComparisonPlan = planComparison(options, input == null)): Promise<CompareResult> {
+  const { basePlain, variants } = plan;
+  const base = engine.resolvePlainRecipe(basePlain);
+  const tileMaxDim = options.tileMaxDim ?? 360;
   let source: Image;
-  if (procedural) {
+  if (input == null) {
     const side = Math.max(tileMaxDim, 240);
     const [{ generatePattern }, { inflateParams }] = await Promise.all([import("./core/generate/index.ts"), import("./core/generate/command.ts")]);
     source = generatePattern({
@@ -87,44 +137,12 @@ export async function runCompare(input: Input | null | undefined, options: Compa
     }
   }
 
-  const variants: Array<{ label: string; recipe: ResolvedRecipe }> = [];
   try {
-    if (options.presets?.length) {
-      for (const name of options.presets) {
-        const plain = engine.preset(name, procedural);
-        const resolved = engine.resolvePlainRecipe(plain);
-        if (options.inkBelow !== undefined) resolved.dither.ink_below = options.inkBelow;
-        if (options.paperAbove !== undefined) resolved.dither.paper_above = options.paperAbove;
-        if (options.inkLines !== undefined) resolved.dither.ink_lines = options.inkLines;
-        variants.push({ label: resolved.preset ?? name, recipe: resolved });
-      }
-    } else if (options.algorithms?.length) {
-      const validAlgorithms = CHOICES.algorithm;
-      for (const alg of options.algorithms) {
-        if (!validAlgorithms.includes(alg)) throw invalid("algorithms", `'${String(alg)}' is not one of the choices`, validAlgorithms);
-        const next = cloneRecipe(base);
-        next.dither.algorithm = alg;
-        variants.push({ label: alg, recipe: next });
-      }
-    } else if (options.palettes?.length) {
-      for (const name of options.palettes) {
-        CorePalette.byName(name);
-        const next = cloneRecipe(base);
-        next.palette = { mode: "builtin", value: name };
-        variants.push({ label: name, recipe: next });
-      }
-    } else {
-      for (const alg of SHOWCASE_ALGORITHMS) {
-        const next = cloneRecipe(base);
-        next.dither.algorithm = alg;
-        variants.push({ label: alg, recipe: next });
-      }
-    }
-
     const tileResults: CompareTileResult[] = [];
     const sheetTiles: Array<{ label: string; image: Image }> = [];
 
     for (const variant of variants) {
+      const start = performance.now();
       const out = await runPipeline({ ...source, data: source.data.slice() }, variant.recipe);
       const rendered: engine.Rendered = {
         rgba: new Uint8ClampedArray(out.image.data.buffer, out.image.data.byteOffset, out.image.data.byteLength),
@@ -135,7 +153,7 @@ export async function runCompare(input: Input | null | undefined, options: Compa
         source: { width: out.sourceWidth, height: out.sourceHeight },
         working: { width: out.workingWidth, height: out.workingHeight },
       };
-      tileResults.push({ label: variant.label, result: new DitherResult(rendered, recipeToPlain(variant.recipe) as Recipe) });
+      tileResults.push({ label: variant.label, elapsedMs: Math.round(performance.now() - start), result: new DitherResult(rendered, recipeToPlain(variant.recipe) as Recipe) });
       sheetTiles.push({ label: variant.label, image: out.image });
     }
 

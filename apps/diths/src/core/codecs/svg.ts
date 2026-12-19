@@ -295,8 +295,10 @@ function svgRuns(w: number, h: number, colors: number[], counts: number[], codes
  * dot diameter draws an exact circle centered at `(x + 0.5, y + 0.5)` in ~6 bytes/dot instead of
  * ~40 bytes/dot for two semicircle arcs (~5–6x smaller SVG output).
  */
-function svgDots(w: number, shape: SvgShape, colors: number[], indices: Uint32Array, skipped: (c: number) => boolean): string {
+function svgDots(w: number, shape: SvgShape, colors: number[], indices: Uint32Array, skipped: (c: number) => boolean, arcs: boolean): string {
   const diameter = shape === "circle" ? ".96" : ".76";
+  const radius = shape === "circle" ? ".48" : ".38";
+  const arc = `a${radius}${radius} 0 10${diameter} 0 ${radius}${radius} 0 10-${diameter} 0`;
   const byRgb = new Map<number, number>();
   for (const c of colors) if (!skipped(c) && !byRgb.has(c & 0xffffff)) byRgb.set(c & 0xffffff, byRgb.size);
   const pathOf = colors.map((c) => (skipped(c) ? -1 : (byRgb.get(c & 0xffffff) ?? -1)));
@@ -310,7 +312,9 @@ function svgDots(w: number, shape: SvgShape, colors: number[], indices: Uint32Ar
     const x = p % width;
     const y = (p - x) / width;
     const buf = parts[path];
-    if (buf.length === 0) {
+    if (arcs) {
+      buf.push(`M${x}${shape === "circle" ? ".02" : ".12"} ${y}.5${arc}`);
+    } else if (buf.length === 0) {
       buf.push("M" + (x > 0 ? String(x) : "") + ".5 " + (y > 0 ? String(y) : "") + ".5h0");
     } else {
       const dx = x - lastX[path];
@@ -328,15 +332,15 @@ function svgDots(w: number, shape: SvgShape, colors: number[], indices: Uint32Ar
   }
   const sorted = [...byRgb].sort((a, b) => compareRgba(a[0], b[0]));
   if (sorted.length === 0) return "";
-  let out = '<g fill="none" stroke-linecap="round" stroke-width="' + diameter + '">';
+  let out = arcs ? "<g>" : '<g fill="none" stroke-linecap="round" stroke-width="' + diameter + '">';
   for (const [rgb, i] of sorted) {
-    out += '<path stroke="' + svgHex(rgb & 255, (rgb >>> 8) & 255, (rgb >>> 16) & 255) + '" d="' + parts[i].join("") + '"/>';
+    out += (arcs ? '<path fill="' : '<path stroke="') + svgHex(rgb & 255, (rgb >>> 8) & 255, (rgb >>> 16) & 255) + '" d="' + parts[i].join("") + '"/>';
   }
   return out + "</g>";
 }
 
 /** output.rs render_svg. */
-export function renderSvg(img: Image, shape: SvgShape, skipBg: boolean): string {
+export function renderSvg(img: Image, shape: SvgShape, skipBg: boolean, arcs = false): string {
   const { width: w, height: h } = img;
   const { colors, counts, indices } = indexColors(img);
 
@@ -362,7 +366,7 @@ export function renderSvg(img: Image, shape: SvgShape, skipBg: boolean): string 
   }
   const skipped = (c: number) => c >>> 24 === 0 || (bg >= 0 && (c & 0xffffff) === bg);
 
-  const body = shape === "rect" ? svgRuns(w, h, colors, counts, indices, skipped) : svgDots(w, shape, colors, indices, skipped);
+  const body = shape === "rect" ? svgRuns(w, h, colors, counts, indices, skipped) : svgDots(w, shape, colors, indices, skipped, arcs);
   let out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" shape-rendering="' + (shape === "rect" ? "crispEdges" : "geometricPrecision") + '">';
   if (bg >= 0 && !skipBg) out += '<rect width="' + w + '" height="' + h + '" fill="' + svgHex(bg & 255, (bg >>> 8) & 255, (bg >>> 16) & 255) + '"/>';
   return out + body + "</svg>\n";

@@ -1,6 +1,6 @@
 {
   "name": "diths",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Pure TypeScript image dithering, palette extraction and procedural art for browsers, Bun and Node.",
   "license": "MIT",
   "repository": {

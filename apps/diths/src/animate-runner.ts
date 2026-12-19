@@ -77,6 +77,15 @@ function isFrameInput(item: Input | FrameInput): item is FrameInput {
 }
 
 export async function runAnimate(source: AnimateSource, options: AnimateOptions): Promise<AnimateResult> {
+  const prepared = await prepareAnimation(source, options);
+  return prepared.render();
+}
+
+export async function prepareAnimation(source: AnimateSource, options: AnimateOptions): Promise<{
+  rawFrames: Frame[];
+  recipe: Recipe;
+  render(recipe?: Recipe): Promise<AnimateResult>;
+}> {
   const resolveFloatRange = (v: FloatRange | string | undefined): FloatRange | null =>
     v === undefined ? null : typeof v === "string" ? parseFloatRange(v) : { start: f32(v.start), end: f32(v.end) };
   const resolveU32Range = (v: U32Range | string | undefined): U32Range | null =>
@@ -141,6 +150,7 @@ export async function runAnimate(source: AnimateSource, options: AnimateOptions)
         seed: (genSource.seed as number | bigint | undefined) ?? 42,
         phase: f32((genSource.phase as number | undefined) ?? 0),
         motion_amplitude: f32((genSource.motion_amplitude as number | undefined) ?? 1),
+        shape: genSource.shape as CoreGenerateOptions["shape"],
         inflate: inflateParams({
           depth: inflate.depth,
           specular: inflate.specular,
@@ -198,26 +208,26 @@ export async function runAnimate(source: AnimateSource, options: AnimateOptions)
         rawFrames = Array.from({ length: Math.max(1, count) }, () => ({ image, delayMs }));
       }
     }
-
-    if (options.pingPong) applyPingPong(rawFrames);
-    if ((options.holdStart ?? 0) > 0 || (options.holdEnd ?? 0) > 0) {
-      applyHolds(rawFrames, options.holdStart ?? 0, options.holdEnd ?? 0);
-    }
-
-    const resolvedRecipe = engine.resolvePlainRecipe(plainRecipe);
-    const out = await ditherAnimationFrames(rawFrames, resolvedRecipe, animOpts);
-    return new AnimateResult(
-      out.frames,
-      out.palette,
-      out.histogram,
-      out.source_dimensions,
-      out.changed_pixels,
-      plainRecipe,
-      loops,
-      animOpts.per_frame_palette,
-      composeSpritesheet,
-    );
   } catch (err) {
     throw apiError(toDithError(err));
   }
+
+  const frames = rawFrames.slice();
+  if (options.pingPong) applyPingPong(frames);
+  applyHolds(frames, options.holdStart ?? 0, options.holdEnd ?? 0);
+  return {
+    rawFrames,
+    recipe: plainRecipe,
+    async render(recipe = plainRecipe) {
+      try {
+        const out = await ditherAnimationFrames(frames, engine.resolvePlainRecipe(recipe), animOpts);
+        return new AnimateResult(
+          out.frames, out.palette, out.histogram, out.source_dimensions, out.changed_pixels,
+          recipe, loops, animOpts.per_frame_palette, composeSpritesheet,
+        );
+      } catch (err) {
+        throw apiError(toDithError(err));
+      }
+    },
+  };
 }

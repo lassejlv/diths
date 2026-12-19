@@ -11,6 +11,7 @@ import type { Input, Recipe } from "./types.ts";
 /** One rendered tile inside a `CompareResult`. */
 export interface CompareTileResult {
   label: string;
+  elapsedMs?: number;
   result: DitherResult;
 }
 

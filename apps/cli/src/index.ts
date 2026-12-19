@@ -1,153 +1,96 @@
-import { extname } from "node:path";
-import { parseArgs } from "node:util";
-import {
-  algorithms, animate, compare, diff, dither, generate, generators, inspect, palettes, presets, version,
-  type DitherOptions, type DitherResult, type Format, type Generator, type Preset,
-} from "diths";
+import { DithError, version, type Recipe } from "diths";
+import { GENERATORS } from "../../diths/src/generated.ts";
+import { runAnimation, runDiff } from "./animation.ts";
+import { prepareShape } from "./assets.ts";
+import { help, invalid, parse } from "./flags.ts";
+import { capabilities, catalog, presetCommand, resolveOptions, savePreset } from "./presets.ts";
+import { batch, compareImages, inspectImage, preview, still } from "./render.ts";
+import { update } from "./update.ts";
 
-const help = `diths ${version} — dither images and generate art
+const args = Bun.argv.slice(2);
+const json = args.includes("--json");
+const print = (data: unknown) => console.log(JSON.stringify(data, null, 2));
 
-  diths apply <image> -o <file>             Dither a photo or illustration
-  diths generate <pattern> -o <file>        Render a procedural pattern
-  diths animate <pattern|image> -o <file>   Make a GIF, APNG or animated WebP
-  diths compare [image] -o <file>           Compare presets (defaults to a sphere)
-  diths diff <before> <after> [-o <file>]   Report changes and optionally save a heatmap
-  diths inspect <image>                     Print image metadata and recommendations
-  diths list <catalog> [--json]             presets, palettes, algorithms or generators
-
-  -p, --preset <id>      Start from a preset, e.g. mac-classic or gameboy
-  -a, --algorithm <id>   Override the dithering algorithm
-      --palette <id>     Choose a built-in palette
-      --colors <hex,…>   Use custom colors, e.g. '#161616,#f6f2de'
-      --auto-palette <n> Extract 2–64 colors from the image
-      --width, --height, --max-dim, --pixel-size, --seed, --strength <n>
-      --frames, --fps <n>          Animation timing
-      --presets <id,…>            Presets to compare
-  -o, --output <file>    PNG, SVG, GIF, WebP, JPEG, BMP or TIFF for stills
-  -h, --help             Show help
-  -v, --version          Show version
-
-  diths generate sphere -p risograph --width 480 --height 480 -o sphere.png
-  diths apply photo.jpg -a atkinson --palette bw -o print.png`;
-
-const text = { type: "string" } as const;
-const flag = { type: "boolean" } as const;
-const output = { output: { ...text, short: "o" } };
-const render = {
-  ...output,
-  preset: { ...text, short: "p" },
-  algorithm: { ...text, short: "a" },
-  palette: text, colors: text, "auto-palette": text,
-  width: text, height: text, "max-dim": text, "pixel-size": text, seed: text, strength: text,
-};
-
-const animation = { frames: text, fps: text };
-const comparison = { presets: text };
-const listing = { json: flag };
-const commands = {
-  apply: render,
-  generate: render,
-  animate: { ...render, ...animation },
-  compare: { ...render, ...comparison },
-  diff: output,
-  inspect: {},
-  list: listing,
-};
-const catalogs = { presets, palettes, algorithms, generators };
-
-function numberOption(key: string, value: string | undefined): number | undefined {
-  if (value === undefined) return;
-  const n = Number(value);
-  if (!value.trim() || !Number.isFinite(n)) throw new Error(`--${key} expects a number`);
-  if (key !== "strength" && (!Number.isSafeInteger(n) || n < (key === "seed" ? 0 : 1))) {
-    throw new Error(`Invalid --${key}: ${value}`);
-  }
-  return n;
-}
-
-async function save(path: string, result: DitherResult, quiet = false): Promise<void> {
-  const ext = extname(path).slice(1).toLowerCase();
-  const format = ext === "jpg" ? "jpeg" : ext === "tif" ? "tiff" : ext;
-  const bytes = await result.encode(format as Format);
-  await Bun.write(path, bytes);
-  if (!quiet) console.log(`${path} (${result.width}×${result.height})`);
-}
-
-async function main([command, ...args]: string[]) {
-  if (!command || command === "help" || command === "-h" || command === "--help") return console.log(help);
-  if (command === "--version" || command === "-v") return console.log(version);
-  if (!Object.hasOwn(commands, command)) throw new Error(`Unknown command '${command}'. Try diths --help`);
-
-  const { positionals, values } = parseArgs({
-    args,
-    allowPositionals: true,
-    options: { ...render, ...animation, ...comparison, ...listing, help: { ...flag, short: "h" } },
-  });
-  if (values.help) return console.log(help);
-  for (const key of Object.keys(values)) {
-    if (!Object.hasOwn(commands[command as keyof typeof commands], key)) throw new Error(`--${key} is not valid for ${command}`);
-  }
-  const [input, after] = positionals;
-  const count = command === "diff" ? 2 : 1;
-  if (positionals.length !== count && !(command === "compare" && !input)) {
-    throw new Error(`${command} expects ${count} argument${count === 1 ? "" : "s"}. Try diths --help`);
+async function main() {
+  const [command, ...rest] = args.filter(arg => arg !== "--json");
+  if (!command || command === "-h" || command === "--help") return console.log(help());
+  if (command === "help") return console.log(help(rest[0]));
+  if (command === "-V" || command === "-v" || command === "--version") return console.log(version);
+  if (rest.includes("--help") || rest.includes("-h")) return console.log(help(command));
+  const { inputs, flags, options } = await parse(command, rest);
+  flags.json = json;
+  const [first] = inputs;
+  if (["generate", "apply", "inspect", "list"].includes(command) && inputs.length !== 1) invalid(`${command} expects one input`);
+  if (["compare", "preview"].includes(command) && (inputs.length > 1 || (first && flags.pattern))) invalid("Specify one image or --pattern");
+  if (["update", "capabilities"].includes(command) && inputs.length) invalid(`${command} takes no positional arguments`);
+  if (flags.recipe === "-" && inputs.includes("-")) invalid("Cannot read both the recipe and the image from stdin");
+  if (json && flags.output === "-") invalid("Use a file for output with --json");
+  switch (command) {
+    case "capabilities": return print(await capabilities());
+    case "update": return print(await update(flags));
+    case "list": {
+      const items = await catalog(first, flags);
+      if (json) return print(items);
+      return console.log(items.map(item => `${item.id.padEnd(24)}${item.description}`).join("\n"));
+    }
+    case "preset": return print(await presetCommand(inputs, flags, options));
+    case "inspect": return print(await inspectImage(first, flags));
   }
 
-  if (command === "list") {
-    if (!Object.hasOwn(catalogs, input)) throw new Error(`Choose a catalog: ${Object.keys(catalogs).join(", ")}`);
-    const items = await catalogs[input as keyof typeof catalogs]();
-    return console.log(values.json ? JSON.stringify(items) : items.map(item => `${item.id.padEnd(24)}${item.description}`).join("\n"));
-  }
-  if (command === "inspect") return console.log(JSON.stringify(await inspect(input), null, 2));
-
-  const path = values.output;
-  if (command === "diff") {
-    const delta = await diff(input, after);
-    if (path) await save(path, delta.highlight(), true);
-    const { changedPixels, totalPixels, changedPercent, bbox } = delta;
-    return console.log(JSON.stringify({ changedPixels, totalPixels, changedPercent, bbox }));
-  }
-  if (!path) throw new Error("Specify an output file with -o <file>");
-
-  const options: DitherOptions = {
-    preset: values.preset as Preset | undefined,
-    algorithm: values.algorithm as DitherOptions["algorithm"],
-    palette: values.palette as DitherOptions["palette"],
-    colors: values.colors,
-    autoPalette: numberOption("auto-palette", values["auto-palette"]),
-    width: numberOption("width", values.width),
-    height: numberOption("height", values.height),
-    maxDim: numberOption("max-dim", values["max-dim"]),
-    pixelSize: numberOption("pixel-size", values["pixel-size"]),
-    seed: numberOption("seed", values.seed),
-    strength: numberOption("strength", values.strength),
-  };
-
+  const pattern = flags.pattern ?? (command === "animate" ? (GENERATORS.includes(first) ? first : undefined) : undefined);
+  await resolveOptions(flags, options, command === "generate" || !!pattern || (!first && command !== "diff"));
   switch (command) {
     case "apply":
-      return save(path, await dither(input, options));
-    case "generate":
-      return save(path, await generate(input as Generator, options));
-    case "compare":
-      return save(path, await compare(input, { ...options, presets: values.presets?.split(",") as Preset[] | undefined }));
-    case "animate": {
-      const ext = extname(path).toLowerCase();
-      if (![".gif", ".apng", ".webp"].includes(ext)) throw new Error("Animation output must be .gif, .apng or .webp");
-      const loop = await animate(input, {
-        ...options,
-        frames: numberOption("frames", values.frames),
-        fps: numberOption("fps", values.fps),
-      });
-      const bytes = ext === ".gif" ? await loop.toGIF() : ext === ".webp" ? await loop.toWebP() : await loop.toAPNG();
-      await Bun.write(path, bytes);
-      console.log(`${path} (${loop.frames.length} frames)`);
+    case "generate": {
+      const report = await still(first, command === "generate", flags, options);
+      if (json) print(report);
+      return;
+    }
+    case "preview": {
+      const report = await preview(first, flags, options);
+      if (json) print(report);
+      return;
+    }
+    case "compare": {
+      const report = await compareImages(first, flags, options);
+      if (json) print(report);
+      else if (!flags.view && flags.output !== "-") console.log(`${report.dry_run ? "Planned" : "Rendered"} ${report.variants.length} variants`);
+      return;
+    }
+    case "batch": {
+      const result = await batch(inputs, flags, options);
+      if (result.failed) process.exitCode = 1;
+      if (json) return print(result);
+      for (const item of result.items) if (item.error) console.error(`${item.input}: ${item.error}`);
+      return console.log(`${result.succeeded} succeeded, ${result.failed} failed`);
+    }
+    case "animate":
+    case "diff": {
+      if (command === "animate") {
+        if (pattern === "inflate") {
+          options.canvasWidth ??= options.width ?? 480;
+          options.canvasHeight ??= options.height ?? 360;
+          delete options.width;
+          delete options.height;
+        }
+        await prepareShape(pattern ?? "", flags, options);
+      }
+      const { summary, ...report } = command === "animate" ? await runAnimation(inputs, flags, options) : await runDiff(inputs, flags);
+      if (flags.savePreset && !flags.dryRun && report.recipe) {
+        report.saved_preset_path = (await savePreset(flags.savePreset, report.recipe as Recipe, flags)).path;
+        if (!flags.emitRecipe) delete report.recipe;
+      }
+      if (json) print(report);
+      else if (summary && flags.output !== "-") console.log(summary);
     }
   }
 }
 
 try {
-  await main(Bun.argv.slice(2));
+  await main();
 } catch (error) {
-  console.error(`diths: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
+  const failure = error instanceof DithError ? error : new DithError("RUNTIME_ERROR", (error as Error).message, "Check input and output paths and permissions.");
+  if (json) console.error(JSON.stringify(failure.toJSON()));
+  else console.error(`error [${failure.code}]: ${failure.message}\nhint: ${failure.suggestion}`);
+  process.exitCode = failure.code === "RUNTIME_ERROR" ? 1 : 2;
 }

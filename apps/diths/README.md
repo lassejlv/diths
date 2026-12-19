@@ -13,8 +13,8 @@ Turn images or raw RGBA pixels into palette-limited artwork. The engine and code
 Use the `.tgz` from a [GitHub release](https://github.com/lassejlv/diths/releases) or run `bun pm pack` in `apps/diths` after installing the workspace. In your project:
 
 ```bash
-bun add ./diths-0.2.0.tgz
-# or: npm install ./diths-0.2.0.tgz
+bun add ./diths-0.2.1.tgz
+# or: npm install ./diths-0.2.1.tgz
 ```
 
 ## Build from source
