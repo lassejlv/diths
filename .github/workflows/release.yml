@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths: [.github/workflows/release.yml, install.sh]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, target: linux-x64 }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64 }
+          - { runner: macos-15, target: darwin-arm64 }
+          - { runner: macos-15-intel, target: darwin-x64 }
+          - { runner: windows-2025, target: windows-x64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build:cli
+      - run: bun test apps/cli
+      - name: Package native binary
+        shell: bash
+        run: |
+          mkdir release
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp apps/cli/dist/diths.exe release/diths-${{ matrix.target }}.exe
+          else
+            tar -czf release/diths-${{ matrix.target }}.tar.gz -C apps/cli/dist diths
+          fi
+      - if: matrix.target == 'linux-x64'
+        run: |
+          cp install.sh release/
+          cd apps/diths
+          bun pm pack --destination ../../release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: diths-${{ matrix.target }}
+          path: release/*
+          retention-days: 1
+          compression-level: 0
+
+  upload:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: diths-*
+          merge-multiple: true
+          path: release
+      - working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          sha256sum -- * > SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ./*
