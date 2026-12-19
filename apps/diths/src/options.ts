@@ -2,6 +2,7 @@ import { DithError, invalid } from "./errors.ts";
 import { CHOICES, DITHER_FIELDS, GENERATE_FIELDS, type DitherOptions, type GenerateOptions } from "./generated.ts";
 import type { Recipe, Rgb } from "./types.ts";
 import * as engine from "./engine.ts";
+import type { InflateShape } from "./core/generate/inflate.ts";
 
 const HEX = /^#?([\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i;
 
@@ -100,10 +101,10 @@ export function buildRecipe(options: DitherOptions, procedural: boolean): Recipe
 }
 
 /** Split `generate()` options into the recipe and the generator options. */
-export function buildGenerate(pattern: string, options: GenerateOptions): { recipe: Recipe; source: Record<string, unknown> } {
+export function buildGenerate(pattern: string, { shape, ...options }: GenerateOptions & { shape?: InflateShape }): { recipe: Recipe; source: Record<string, unknown> } {
   checkNames(options, [...Object.keys(DITHER_FIELDS), ...Object.keys(GENERATE_FIELDS)]);
   const ditherOptions: Record<string, unknown> = {};
-  const source: Record<string, unknown> = { pattern, stops: rgbList("#0a0a0d,#f7f7f9") };
+  const source: Record<string, unknown> = { pattern, shape, stops: rgbList("#0a0a0d,#f7f7f9") };
   for (const [name, value] of Object.entries(options)) {
     if (value === undefined) continue;
     const field = GENERATE_FIELDS[name];

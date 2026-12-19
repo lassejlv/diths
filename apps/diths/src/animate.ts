@@ -108,6 +108,7 @@ export class AnimateResult {
   readonly width: number;
   readonly height: number;
   readonly palette: string[];
+  readonly paletteName: string;
   readonly histogram: ColorUsage[];
   readonly source: { width: number; height: number };
   readonly changedPixels: number[];
@@ -146,6 +147,7 @@ export class AnimateResult {
     this.width = coreFrames[0]?.image.width ?? 0;
     this.height = coreFrames[0]?.image.height ?? 0;
     this.palette = corePalette.hexColors();
+    this.paletteName = corePalette.name;
     this.histogram = histogram;
     this.source = { width: sourceDimensions[0], height: sourceDimensions[1] };
     this.changedPixels = changedPixels;

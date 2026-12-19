@@ -180,6 +180,7 @@ export async function generate(source: GenerateSource, plain: Recipe): Promise<R
     seed: (source.seed as number | bigint | undefined) ?? 42,
     phase: f32((source.phase as number | undefined) ?? 0),
     motion_amplitude: f32((source.motion_amplitude as number | undefined) ?? 1),
+    shape: source.shape as GenerateOptions["shape"],
     inflate: inflateParams({
       depth: inflate.depth,
       specular: inflate.specular,

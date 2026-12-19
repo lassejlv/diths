@@ -249,6 +249,10 @@ export function resizeNearest(src: Image, width: number, height: number): Image 
   return resample(src, width, height, NEAREST);
 }
 
+export function resizeTriangle(src: Image, width: number, height: number): Image {
+  return resample(src, width, height, TRIANGLE);
+}
+
 /** `imageops::crop_imm(src, x, y, width, height).to_image()`: the rectangle is clamped to the image. */
 export function crop(src: Image, x: number, y: number, width: number, height: number): Image {
   x = Math.min(x, src.width);
