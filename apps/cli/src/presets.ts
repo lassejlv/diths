@@ -121,7 +121,8 @@ export async function resolveOptions(flags: Flags, options: AnimateOptions, proc
 }
 
 export async function write(path: string, bytes: string | Uint8Array, noClobber = false) {
-  await mkdir(dirname(path), { recursive: true });
+  const parent = dirname(path);
+  if (parent !== "." && !existsSync(parent)) await mkdir(parent, { recursive: true });
   try {
     await writeFile(path, bytes, { flag: noClobber ? "wx" : "w" });
   } catch (error) {
