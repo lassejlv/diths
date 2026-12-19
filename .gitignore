@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dithered.png
+.vitest/
+*.tgz
+deno.lock
+.DS_Store

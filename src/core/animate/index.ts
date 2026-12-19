@@ -1,0 +1,40 @@
+/** Core animation engine: procedural loops, temporal dithering, and spritesheet composition. */
+
+export {
+  applyHolds,
+  applyPingPong,
+  composeSpritesheet,
+  convertImageFrames,
+  decodeAnimatedBytes,
+  decodeContainerFrames,
+  fpsDelayMs,
+  generateProceduralFrames,
+  type AnimatedContainer,
+  type DecodedFrame,
+} from "./frames.ts";
+export {
+  ANIM_FORMATS,
+  applyEasing,
+  defaultAnimDitherOptions,
+  EASINGS,
+  inferAnimFormat,
+  parseFloatRange,
+  parseScreenDrift,
+  parseU32Range,
+  sampleFloat,
+  sampleU32,
+  SWEEP_MODES,
+  sweepShape,
+  TEMPORAL_MODES,
+  type AnimatedOutput,
+  type AnimDitherOptions,
+  type AnimFormat,
+  type Easing,
+  type FloatRange,
+  type ProceduralMotion,
+  type ScreenDrift,
+  type SweepMode,
+  type TemporalMode,
+  type U32Range,
+} from "./options.ts";
+export { applyPaletteCycle, ditherAnimationFrames, frameSweepT, sourceChangeMask, type AnimOverlays } from "./temporal.ts";
