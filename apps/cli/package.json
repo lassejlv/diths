@@ -1,0 +1,13 @@
+{
+  "name": "@diths/cli",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun compile ./src/index.ts --trim --outfile dist/diths",
+    "typecheck": "tsc --noEmit",
+    "test": "bun run build && bun test"
+  },
+  "dependencies": {
+    "diths": "workspace:*"
+  }
+}
